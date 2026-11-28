@@ -5,6 +5,15 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.6
+
+- Browser panes support WebMCP tools on secure pages, including localhost.
+  Use `kero browser tools list` to see the current page's tools and
+  `kero browser tools call <name>` to call one. Pass `--origin` to require a specific site.
+- The Review sidebar shortens the owner name before the repository name.
+  At its narrowest width, the selector shows just its icon, clear of Refresh.
+  Hover over it to see the full repository name.
+
 ## 2.1.36-fork.5
 
 - Fixed: a page's answer, `kero message`, an orchestrator's report and
