@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"os"
 	"runtime"
@@ -14,6 +15,9 @@ import (
 
 	"kero/locales"
 )
+
+//go:embed webmcp.js
+var webMCPPreload string
 
 // webEntry is a browser pane's web view in the app: kerod keeps the pane's
 // place and page, the app the page itself, which it loads where kerod
@@ -97,7 +101,7 @@ func (a *App) ensureWeb(p *proto.Pane) *webEntry {
 	}
 	v, err := a.win.NewWebView(mygo.WebViewOptions{
 		// window.kero, in local pages (bridge.go).
-		Page: mygo.PageOptions{DevTools: mygo.DevToolsEnabled, UserAgentSuffix: browserUA(), ContentRules: a.adRules(), PreloadScript: bridgeScript + preloadConsole()},
+		Page: mygo.PageOptions{DevTools: mygo.DevToolsEnabled, UserAgentSuffix: browserUA(), ContentRules: a.adRules(), PreloadScript: bridgeScript + preloadConsole() + webMCPPreload},
 	})
 	if err != nil {
 		e.err = err.Error()

@@ -16,17 +16,17 @@ import (
 
 // browserCommands are what kero browser does to a page, which name no
 // target: kero browser text is this session's browser's text.
-var browserCommands = []string{"open", "back", "forward", "reload", "text", "html", "snapshot", "click", "type", "wait", "eval", "screenshot", "cookies", "wait-message", "pick", "console", "network", "emulate"}
+var browserCommands = []string{"open", "back", "forward", "reload", "text", "html", "snapshot", "click", "type", "wait", "eval", "screenshot", "cookies", "wait-message", "pick", "console", "network", "emulate", "tools"}
 
 // browserCmd drives a browser pane's page, which the app has: kerod asks
 // the app, and hands its answer back.
 func browserCmd(c *client.Client, st proto.State, args []string) error {
-	f, err := parse(args, map[string]string{"timeout": "timeout", "t": "timeout", "o": "out", "out": "out", "text": "text", "ref": "ref", "domain": "domain", "url": "url", "scale": "scale"},
+	f, err := parse(args, map[string]string{"timeout": "timeout", "t": "timeout", "o": "out", "out": "out", "text": "text", "ref": "ref", "domain": "domain", "url": "url", "scale": "scale", "origin": "origin"},
 		map[string]string{"enter": "enter", "E": "enter", "json": "json", "errors": "errors", "clear": "clear", "failed": "failed", "mobile": "mobile", "touch": "touch"})
 	if err != nil {
 		return err
 	}
-	const use = "kero browser [target] <open|back|forward|reload|text|html|snapshot|click|type|wait|eval|screenshot|cookies|wait-message|pick|console|network|emulate> [args…]"
+	const use = "kero browser [target] <open|back|forward|reload|text|html|snapshot|click|type|wait|eval|screenshot|cookies|wait-message|pick|console|network|emulate|tools> [args…]"
 	pos := f.pos
 	var t target
 	if len(pos) > 0 && !slices.Contains(browserCommands, pos[0]) {
@@ -56,6 +56,9 @@ func browserCmd(c *client.Client, st proto.State, args []string) error {
 	timeout, err := parseTimeout(f.vals["timeout"])
 	if err != nil {
 		return err
+	}
+	if _, ok := f.vals["origin"]; ok && (op != "tools" || f.vals["origin"] == "" || f.vals["origin"] == "null") {
+		return usageErr("--origin requires a site origin and the tools command")
 	}
 	if slices.Contains(devlogCommands, op) {
 		return devlogCmd(c, proto.BrowserParams{ID: pane, Op: op, Timeout: timeout, Ref: f.vals["ref"]}, op, pos, f)
@@ -127,6 +130,11 @@ func browserCmd(c *client.Client, st proto.State, args []string) error {
 			p.Selector = pos[0]
 		}
 		p.Text = f.vals["text"]
+	case "tools":
+		p.Op = "eval"
+		if p.Text, err = browserToolsScript(pos, f.rest, os.Stdin, f.vals["origin"], timeout); err != nil {
+			return err
+		}
 	case "cookies":
 		return cookiesCmd(c, p, pos, f)
 	case "eval":

@@ -178,6 +178,8 @@ kero browser emulate device iphone-15      # show the page as a phone does
 | `click <selector>`              | Click the element, as a mouse does |
 | `type <selector> <text…>`       | Type text into a field, in place of what it holds; `--enter` presses Enter after it, which submits its form |
 | `wait [selector] [--text text]` | Wait until the element shows, or the text does; with neither, until the page loads |
+| `tools list`                    | List WebMCP tools in the top-level document, with descriptions and schemas. Kero provides the registration API on secure pages, including localhost, if absent. |
+| `tools call <name> [input]`     | Call a tool on the current page. Pass the JSON object as one quoted argument, or `-` for stdin (default `{}`). Use `--origin https://example.org` to refuse a call if the pane changes sites |
 | `eval <js…>`                    | Run JavaScript in the page and print its value: a string as it is, anything else as JSON |
 | `screenshot [-o file.png]`      | Save a picture of the page, and print where; `-o -` writes it to stdout |
 | `cookies save [file]`           | Save the browser's cookies to a file, or print them; `--domain` keeps a site's |
