@@ -5,6 +5,14 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.7
+
+- The sessions sidebar groups projects under **Inactive** after more than seven days without an open session.
+  For projects already empty at upgrade, the week starts at the upgrade.
+  Drag an empty project into **Inactive** to move it sooner. Drag it out to start a fresh week.
+  To start a session, expand **Inactive** and click **+** beside the project. It returns to the main list.
+  You can also ask Ama to move empty projects, or use `kero projects inactive <project>` and `kero projects active <project>`.
+
 ## 2.1.36-fork.6
 
 - Browser panes support WebMCP tools on secure pages, including localhost.
