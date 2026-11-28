@@ -3,6 +3,7 @@ package main
 import (
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -167,8 +168,12 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 
 	ui.Column(c.Key("pulls-bar")).Shrink(0).Padding(2, 12, 8, 12).Gap(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Height(28).Gap(4).AlignItems(ui.Center).Children(func() {
-			a.repoButton(c, pal, res)
-			ui.Spacer(c)
+			slot := ui.Row(c.Key("repo-slot")).Width(0).Grow(1).MinWidth(28).Height(26).Clip()
+			room := slot.Bounds()
+			if room.H == 0 {
+				c.Invalidate()
+			}
+			slot.Children(func() { a.repoButton(c, pal, res, max(28, room.W)) })
 			if ps.busy {
 				ui.Spinner(c).Size(12, 12).Margin(0, 4, 0, 0)
 			}
@@ -178,9 +183,11 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 					a.openReviewSetup(slug)
 				}
 			})
-			if sizedButton(c, "new", locales.PrsNew(), "", true, 26, 6, pal) {
-				a.openPRForm(pane)
-			}
+			ui.Column(c).Shrink(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+				if sizedButton(c, "new", locales.PrsNew(), "", true, 26, 6, pal) {
+					a.openPRForm(pane)
+				}
+			})
 		})
 		ui.Row(c).Children(func() {
 			segmented(c, "filter", &ps.filter, []string{github.FilterAll, github.FilterMine, github.FilterReview},
@@ -230,23 +237,65 @@ func pullsSlug(res *proto.PRList) string {
 	return ""
 }
 
+// fitRepoLabel preserves the part that distinguishes repositories of the same owner.
+func fitRepoLabel(label string, fits func(string) bool) string {
+	if fits(label) {
+		return label
+	}
+	owner, repo, ok := strings.Cut(label, "/")
+	if !ok {
+		repo = label
+	}
+	prefix := func(text, suffix string, minimum int) string {
+		r := []rune(text)
+		n := sort.Search(len(r), func(i int) bool { return !fits(string(r[:i+1]) + suffix) })
+		if n < minimum {
+			return ""
+		}
+		return string(r[:n]) + suffix
+	}
+	if ok && fits(repo) {
+		if s := prefix(owner, "…/"+repo, 1); s != "" {
+			return s
+		}
+		return repo
+	}
+	return prefix(repo, "", 3)
+}
+
 // repoButton is the repository the list is of, whose menu picks another
 // of the repository's remotes on GitHub.
-func (a *App) repoButton(c *ui.Context, pal *palette, res *proto.PRList) {
+func (a *App) repoButton(c *ui.Context, pal *palette, res *proto.PRList, room float32) {
 	ps := &a.side.pulls
 	label := pullsSlug(res)
 	if label == "" {
 		label = locales.PrsRepo()
 	}
-	b := ui.ButtonBase(c.Key("repo")).Height(26).Padding(0, 8).Gap(6).Radius(6).AlignItems(ui.Center).MinWidth(0).Shrink(1).
-		TextColor(pal.text).Label(locales.PrsRepo()).Tooltip(locales.PrsRepo())
+	const icon, pad, gap, arrow = 13, 8, 6, 9
+	textRoom := room - 2*pad - icon - gap
+	measure := func(s string) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: 13, Weight: 600})
+		return w
+	}
+	shown := fitRepoLabel(label, func(s string) bool { return measure(s) <= textRoom })
+	chevron := shown != "" && measure(shown)+gap+arrow <= textRoom
+	b := ui.ButtonBase(c.Key("repo")).Height(26).Radius(6).Center().TextColor(pal.text).Label(label).Tooltip(label)
+	if shown == "" {
+		b.Width(28)
+	} else {
+		b.Padding(0, pad).Gap(gap)
+	}
 	if b.Hovered() || b.Pressed() {
 		b.Background(pal.rowHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, prIcon).Size(13, 13).TextColor(pal.textMuted).Shrink(0)
-		ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0)
-		ui.Icon(c, chevronDownIcon).Size(9, 9).TextColor(pal.textFaint).Shrink(0)
+		ui.Icon(c, prIcon).Size(icon, icon).TextColor(pal.textMuted).Shrink(0)
+		if shown != "" {
+			ui.Text(c, shown).FontSize(13).FontWeight(600).SingleLine()
+		}
+		if chevron {
+			ui.Icon(c, chevronDownIcon).Size(arrow, arrow).TextColor(pal.textFaint).Shrink(0)
+		}
 	})
 	b.Menu(func(m *ui.Menu) {
 		if res == nil {
