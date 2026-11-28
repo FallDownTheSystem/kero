@@ -4,10 +4,41 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"kero/internal/client"
 	"kero/internal/proto"
 )
+
+// The projects JSON list keeps the daemon's project fields and order. Section
+// is the displayed section, not just the manual Inactive flag.
+type projectRow struct {
+	proto.Project
+	SessionCount    int    `json:"sessionCount"`
+	Section         string `json:"section"`
+	CanMarkInactive bool   `json:"canMarkInactive"`
+}
+
+func projectRows(st proto.State, now time.Time) []projectRow {
+	if st.Projects == nil {
+		return nil // preserve the original null vs [] representation
+	}
+	counts := make(map[string]int)
+	for _, s := range st.Sessions {
+		counts[s.Project]++
+	}
+	rows := make([]projectRow, 0, len(st.Projects))
+	for _, p := range st.Projects {
+		n := counts[p.ID]
+		section := "active"
+		if p.IsInactive(n, now) {
+			section = "inactive"
+		}
+		rows = append(rows, projectRow{Project: p, SessionCount: n, Section: section,
+			CanMarkInactive: section == "active" && p.CanChangeSection(n)})
+	}
+	return rows
+}
 
 const moveUsage = "kero projects move <project> <position|top|bottom|up|down>"
 

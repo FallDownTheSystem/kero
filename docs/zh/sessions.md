@@ -77,6 +77,16 @@ kero projects move my-app top   # 移动项目：top、bottom、up、down 或位
 kero new -p my-app       # 按名称在某个项目中新建会话
 ```
 
+<a id="inactive-projects"></a>
+
+### 不活跃项目
+
+关闭最后一个会话后，项目仍在活跃项目列表中。只有在连续**超过七天**没有会话时，Kero 才会将项目移到边栏的“不活跃”分组。该分组默认折叠。如果首次升级到支持此功能的版本时，项目就已经没有会话，则从升级时开始计时。
+
+不想等七天，可以直接把没有会话的项目拖入“不活跃”分组。要将它移回，展开分组，把项目拖回“活跃项目”即可，七天从此时重新计算。点击不活跃项目名称旁的 **+** 并新建会话，也会使项目回到活跃项目列表。
+
+在终端中，运行 `kero projects --json`，查看 `canMarkInactive` 为 `true` 的候选项目。用 `kero projects inactive my-app` 移动一个空项目，用 `kero projects active my-app` 移回。也可以请 [Ama](./ama.md)“整理会话边栏”：它会列出符合条件的空项目，只移动你指定的那些，不会删除项目或关闭会话。
+
 ## kerod
 
 会话运行在 **kerod** 中，这是一个由 app 按需启动的守护进程。Kero 只是 kerod 的一扇窗口：

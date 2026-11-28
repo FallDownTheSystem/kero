@@ -1256,6 +1256,46 @@ func (msgs Messages) SidebarMoveToBottom() string {
 	return Catalog.Format(msgs.locale, "sidebarMoveToBottom", nil)
 }
 
+// SidebarInactive says "Inactive"
+// in the language the app shows.
+func SidebarInactive() string { return In(i18n.Locale()).SidebarInactive() }
+
+// SidebarInactive says "Inactive"
+// in the language of msgs.
+func (msgs Messages) SidebarInactive() string {
+	return Catalog.Format(msgs.locale, "sidebarInactive", nil)
+}
+
+// SidebarMoveToInactive says "Move to Inactive"
+// in the language the app shows.
+func SidebarMoveToInactive() string { return In(i18n.Locale()).SidebarMoveToInactive() }
+
+// SidebarMoveToInactive says "Move to Inactive"
+// in the language of msgs.
+func (msgs Messages) SidebarMoveToInactive() string {
+	return Catalog.Format(msgs.locale, "sidebarMoveToInactive", nil)
+}
+
+// SidebarMoveToActive says "Move to Active projects"
+// in the language the app shows.
+func SidebarMoveToActive() string { return In(i18n.Locale()).SidebarMoveToActive() }
+
+// SidebarMoveToActive says "Move to Active projects"
+// in the language of msgs.
+func (msgs Messages) SidebarMoveToActive() string {
+	return Catalog.Format(msgs.locale, "sidebarMoveToActive", nil)
+}
+
+// SidebarActiveProjects says "Active projects"
+// in the language the app shows.
+func SidebarActiveProjects() string { return In(i18n.Locale()).SidebarActiveProjects() }
+
+// SidebarActiveProjects says "Active projects"
+// in the language of msgs.
+func (msgs Messages) SidebarActiveProjects() string {
+	return Catalog.Format(msgs.locale, "sidebarActiveProjects", nil)
+}
+
 // SidebarNeedsYou says "{count} needs you"
 // in the language the app shows.
 func SidebarNeedsYou(count int) string { return In(i18n.Locale()).SidebarNeedsYou(count) }

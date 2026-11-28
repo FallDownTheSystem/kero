@@ -1,9 +1,95 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
+	"time"
+
+	"kero/internal/proto"
 )
+
+func TestProjectRowsJSON(t *testing.T) {
+	now := time.Unix(1000000, 0)
+	st := proto.State{Projects: []proto.Project{
+		{ID: "recent", Name: "API", Dir: "/api", EmptySince: now.UnixMilli()},
+		{ID: "manual", EmptySince: now.UnixMilli(), Inactive: true},
+		{ID: "aged", EmptySince: now.Add(-8 * 24 * time.Hour).UnixMilli()},
+		{ID: "busy"}, {ID: "older-daemon"},
+	}, Sessions: []proto.Session{{Project: "busy"}, {Project: "busy"}, {}}}
+	b, err := json.Marshal(projectRows(st, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old []proto.Project
+	if err := json.Unmarshal(b, &old); err != nil || !slices.Equal(old, st.Projects) {
+		t.Fatalf("project fields/order changed: %s", b)
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct {
+		section   string
+		count     float64
+		candidate bool
+	}{
+		{"active", 0, true}, {"inactive", 0, false}, {"inactive", 0, false}, {"active", 2, false}, {"active", 0, false},
+	} {
+		r := got[i]
+		if r["section"] != want.section || r["sessionCount"] != want.count || r["canMarkInactive"] != want.candidate {
+			t.Errorf("row %d = %v, want %v", i, r, want)
+		}
+	}
+}
+
+type fakeProjectRPC struct {
+	calls []proto.ProjectInactiveParams
+	err   error
+}
+
+func (c *fakeProjectRPC) Call(method string, params, _ any) error {
+	if method != "project.setInactive" {
+		panic("unexpected RPC: " + method)
+	}
+	c.calls = append(c.calls, params.(proto.ProjectInactiveParams))
+	return c.err
+}
+
+func TestProjectsSectionCommands(t *testing.T) {
+	st := proto.State{Projects: []proto.Project{{ID: "aaa1", Name: "API"}, {ID: "aaa2", Name: "Docs"}}}
+	refused := errors.New("project has sessions") // including one opened since the state snapshot
+	for _, tc := range []struct {
+		sub             string
+		args            []string
+		id              string
+		rpcErr, wantErr error
+	}{
+		{"inactive", []string{"api"}, "aaa1", nil, nil},
+		{"active", []string{"aaa2"}, "aaa2", nil, nil},
+		{"inactive", []string{"Docs"}, "aaa2", refused, refused},
+		{"inactive", []string{"aaa"}, "", nil, errNotFound},
+		{"active", []string{"other-host-project"}, "", nil, errNotFound},
+		{"inactive", nil, "", nil, errUsage},
+		{"inactive", []string{""}, "", nil, errUsage},
+		{"inactive", []string{"api", "--force"}, "", nil, errUsage},
+		{"active", []string{"api", "Docs"}, "", nil, errUsage},
+	} {
+		c := &fakeProjectRPC{err: tc.rpcErr}
+		err := projectsCmd(c, st, tc.sub, tc.args)
+		if !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s %q: got %v, want %v", tc.sub, tc.args, err, tc.wantErr)
+		}
+		var want []proto.ProjectInactiveParams
+		if tc.id != "" {
+			want = append(want, proto.ProjectInactiveParams{ID: tc.id, Inactive: tc.sub == "inactive"})
+		}
+		if !slices.Equal(c.calls, want) {
+			t.Errorf("%s %q: calls %v, want %v", tc.sub, tc.args, c.calls, want)
+		}
+	}
+}
 
 func TestMoveIndex(t *testing.T) {
 	for _, tc := range []struct {

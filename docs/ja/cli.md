@@ -311,12 +311,17 @@ kero config edit                 # $EDITOR で開く
 kero config check                # 不明なキー、不正な値、agents.toml の問題を報告
 kero projects                    # プロジェクトをサイドバーの順に一覧
 kero projects move <project> top # 移動: top、bottom、up、down、または位置 (1 が先頭)
+kero projects --json             # section: active / inactive、sessionCount: 全状態のセッション数
+kero projects inactive my-app    # canMarkInactive が true のプロジェクトだけが移動候補
+kero projects active my-app      # アクティブに戻し、空になってからの 7 日間を数え直す
 kero skill setup                 # コーディングエージェントに kero の使い方を教える
 kero daemon status|stop|restart  # kerod を管理
 kero daemon install-service      # マシンの起動とともに kerod を実行（systemd、launchd）
 kero daemon serve                # サービスマネージャ向けに kerod をフォアグラウンドで実行
 kero clients                     # kerod に接続しているもの
 ```
+
+サイドバーを整理する場合は、`canMarkInactive` が `true` の候補から、移したいものだけを選んでください。`inactive` と `active` はプロジェクトを削除したり、セッションを閉じたりせず、`--force` も受け付けません。プロジェクトは ID、名前、または一意な ID の先頭部分で指定できます。リモートの場合は、一覧表示と移動のどちらでも `projects` の前に同じ `-H <host>` を付けます。
 
 ## ほかのマシン
 

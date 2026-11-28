@@ -74,6 +74,14 @@ kero projects move my-app top   # move a project: top, bottom, up, down or a pos
 kero new -p my-app       # start a session in a project by name
 ```
 
+### Inactive projects
+
+When a project's last session closes, it stays in the active list. If it has no sessions for **more than seven days**, Kero moves it to **Inactive**, a sidebar section that is collapsed by default. For projects already empty when you first upgrade to a version with this feature, the seven days start at that upgrade.
+
+Drag an empty project into **Inactive** to move it there sooner. To bring it back, expand **Inactive** and drag the project to **Active projects**. This starts a fresh seven-day period. Starting a session with the **+** beside an inactive project also returns it to the active list.
+
+From a terminal, list candidates with `kero projects --json` (`canMarkInactive: true`). Move one with `kero projects inactive my-app`; undo with `kero projects active my-app`. You can also ask [Ama](./ama.md) to “clean up the sessions sidebar”: it proposes eligible empty projects and moves only the ones you mean. Cleanup never removes a project or closes a session.
+
 ## kerod
 
 Sessions run in **kerod**, a daemon that the app starts on demand. Kero is a window onto kerod:

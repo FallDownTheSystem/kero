@@ -454,7 +454,7 @@ func (d *Daemon) projectFor(ref, dir string) string {
 				return p.ID
 			}
 		}
-		p := proto.Project{ID: newID(), Name: ref, Dir: dir}
+		p := proto.Project{ID: newID(), Name: ref, Dir: dir, EmptySince: time.Now().UnixMilli()}
 		d.projects = append(d.projects, p)
 		return p.ID
 	}
@@ -478,9 +478,88 @@ func (d *Daemon) projectFor(ref, dir string) string {
 	if root == proto.Home() {
 		name = "Home"
 	}
-	p := proto.Project{ID: newID(), Name: name, Dir: root}
+	p := proto.Project{ID: newID(), Name: name, Dir: root, EmptySince: time.Now().UnixMilli()}
 	d.projects = append(d.projects, p)
 	return p.ID
+}
+
+// projectMembershipChangedLocked runs just after a session joins, leaves or
+// changes projects, under d.mu. An empty ID means no project on that side.
+func (d *Daemon) projectMembershipChangedLocked(from, to string) {
+	if from == to {
+		return
+	}
+	for i := range d.projects {
+		p := &d.projects[i]
+		switch p.ID {
+		case to:
+			p.EmptySince, p.Inactive = 0, false
+		case from:
+			if !d.projectHasSessionsLocked(from) {
+				p.EmptySince = time.Now().UnixMilli()
+			}
+		}
+	}
+}
+
+// restoreProjectClocksLocked reconciles the saved clocks with the sessions
+// actually restored, including old state files with no clocks. Runtime
+// membership changes maintain them directly. It reports whether to save.
+func (d *Daemon) restoreProjectClocksLocked(now int64) bool {
+	live := make(map[string]bool, len(d.sessions))
+	for _, s := range d.sessions {
+		live[s.project] = true
+	}
+	changed := false
+	for i := range d.projects {
+		p := &d.projects[i]
+		switch {
+		case live[p.ID] && (p.EmptySince != 0 || p.Inactive):
+			p.EmptySince, p.Inactive = 0, false
+			changed = true
+		case !live[p.ID] && p.EmptySince == 0:
+			p.EmptySince = now
+			changed = true
+		}
+	}
+	return changed
+}
+
+// setProjectInactive puts a project among the inactive ones, which one with
+// a session cannot be, or takes it out: then its clock starts again at now,
+// so that a project inactive for having been long empty does not go back
+// at once (project.setInactive).
+func (d *Daemon) setProjectInactive(p proto.ProjectInactiveParams, now int64) (bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := slices.IndexFunc(d.projects, func(pr proto.Project) bool { return pr.ID == p.ID })
+	if i < 0 {
+		return false, fmt.Errorf("no project %s", p.ID)
+	}
+	pr := &d.projects[i]
+	live := d.projectHasSessionsLocked(pr.ID)
+	switch {
+	case p.Inactive && live:
+		return false, fmt.Errorf("project %s has open sessions: only empty projects can move to Inactive", pr.Name)
+	case p.Inactive:
+		pr.Inactive = true
+		if pr.EmptySince == 0 {
+			pr.EmptySince = now
+		}
+	case live:
+		// Live already: nothing to take out.
+		return true, nil
+	default:
+		pr.Inactive, pr.EmptySince = false, now
+	}
+	d.changed() // channel sends alone: safe under d.mu
+	return true, nil
+}
+
+// projectHasSessionsLocked tells whether a session is of the project; d.mu
+// is held.
+func (d *Daemon) projectHasSessionsLocked(id string) bool {
+	return slices.ContainsFunc(d.sessions, func(s *session) bool { return s.project == id })
 }
 
 // repoRoot returns the root of the git repository holding dir, or dir. A

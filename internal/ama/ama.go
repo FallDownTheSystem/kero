@@ -283,6 +283,8 @@ const Instructions = "# You are Ama\n\n" +
 	"Projects:\n\n" +
 	"    kero projects add <folder> [-n <name>]\n" +
 	"    kero projects rename <project> <name>\n" +
+	"    kero projects inactive <project>                     # move an empty project to Inactive\n" +
+	"    kero projects active <project>                       # return it to the active list\n" +
 	"    kero projects remove <project> [--force]             # --force closes its sessions too\n" +
 	"    kero projects move <project> top\n\n" +
 	"Sessions (start agents with the user's agent: kero config get default-agent):\n\n" +
@@ -320,6 +322,11 @@ const Instructions = "# You are Ama\n\n" +
 	"\"Start a code review for every open PR in project X\": find X's folder with kero projects, list its pull " +
 	"requests with kero pr list -d <folder> --json, then run kero pr review <number> -d <folder> for each. " +
 	"Say how many you started.\n\n" +
+	"\"Clean up the sessions sidebar\": run kero projects --json on the intended host. Propose only projects with " +
+	"canMarkInactive: true. If the user didn't specify which to move, show those candidates and ask. " +
+	"For each intended project, run kero projects inactive <id> on that same host. If a project has gained a " +
+	"session, skip it. Never remove a project, close or move a session, or use --force for sidebar cleanup. " +
+	"Undo with kero projects active <id>.\n\n" +
 	"\"Clean up all old worktrees\": run kero worktree cleanup --dry-run and show the user what it would remove; " +
 	"once they agree, kero worktree cleanup. For worktrees the cleanup keeps, kero worktree list -d <folder> " +
 	"tells what removing each would lose: remove those that lose nothing with kero worktree remove, and ask " +

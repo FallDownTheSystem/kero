@@ -357,7 +357,13 @@ Usage:
                                 to empty it); --file, the value from a
                                 file or stdin, as its lines; --repo, that
                                 repository's line alone, the others kept
-  kero projects [--json]        list projects, in the sidebar's order
+  kero projects [--json]        list projects; JSON includes section (active or
+                                inactive), sessionCount and canMarkInactive
+  kero projects inactive <project>
+                                move an empty project to Inactive without
+                                removing it or closing sessions; no --force
+  kero projects active <project>
+                                restore it; restart the seven-day empty period
   kero projects add <dir> [-n <name>] [--json]
                                 add a project of a folder, printing its id
                                 (the one there is, if any)
@@ -727,7 +733,7 @@ func run(args []string, host string) error {
 		return moveSession(c, st, args)
 
 	case "projects":
-		if len(args) > 0 && slices.Contains([]string{"add", "rename", "remove", "rm", "close"}, args[0]) {
+		if len(args) > 0 && slices.Contains([]string{"add", "rename", "inactive", "active", "remove", "rm", "close"}, args[0]) {
 			return projectsCmd(c, st, args[0], args[1:])
 		}
 		f, err := parse(args, nil, map[string]string{"json": "json"})
@@ -740,19 +746,14 @@ func run(args []string, host string) error {
 		case len(f.pos) > 0 && f.pos[0] != "ls" && f.pos[0] != "list":
 			return projectsCmd(c, st, f.pos[0], nil)
 		}
+		rows := projectRows(st, time.Now())
 		if f.set["json"] {
-			return printJSON(st.Projects)
+			return printJSON(rows)
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(w, "ID\tNAME\tSESSIONS\tDIR")
-		for _, p := range st.Projects {
-			n := 0
-			for _, s := range st.Sessions {
-				if s.Project == p.ID {
-					n++
-				}
-			}
-			fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", p.ID, p.Name, n, proto.ShortDir(p.Dir))
+		for _, p := range rows {
+			fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", p.ID, p.Name, p.SessionCount, proto.ShortDir(p.Dir))
 		}
 		return w.Flush()
 

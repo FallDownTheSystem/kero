@@ -66,6 +66,7 @@ type prefs struct {
 	SideWidth  float32 `json:"sideWidth,omitempty"`
 	// EndedOpen and ArchivedOpen tell the sidebar's sections of the
 	// agents' ended conversations unfolded (session-history).
+	InactiveOpen bool `json:"inactiveOpen,omitempty"`
 	EndedOpen    bool `json:"endedOpen,omitempty"`
 	ArchivedOpen bool `json:"archivedOpen,omitempty"`
 	// QuickSession is the session the quick terminal shows (quick.go).

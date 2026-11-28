@@ -469,10 +469,17 @@ func (a *App) sessionList(c *ui.Context, pal *palette) {
 		// this frame's groups find it again.
 		at := a.projMove.at
 		a.projMove.at = -1
+		a.projMove.dragging = false
 		// This machine's projects first, unlabeled; then each host's,
 		// under its name.
+		var inactive []group
+		now := c.Now()
 		if local := a.local(); local.loaded {
 			for _, g := range a.hostGroups(local) {
+				if g.inactive(now) {
+					inactive = append(inactive, g)
+					continue
+				}
 				a.groupView(c, pal, g, gi, at, &n)
 				gi++
 			}
@@ -484,7 +491,8 @@ func (a *App) sessionList(c *ui.Context, pal *palette) {
 		// of its own only while it needs one (hostNeedsRow).
 		for _, h := range a.hosts[1:] {
 			groups := a.hostGroups(h)
-			if a.hostNeedsRow(h) {
+			allInactive := len(groups) > 0 && !slices.ContainsFunc(groups, func(g group) bool { return !g.inactive(now) })
+			if a.hostNeedsRow(h) || allInactive && (h.conn == connConnecting || h.behind() || h.stale()) {
 				top := float32(18)
 				if gi == 0 {
 					top = 2
@@ -492,11 +500,22 @@ func (a *App) sessionList(c *ui.Context, pal *palette) {
 				a.hostLine(c, pal, h, top)
 				gi++
 			}
-			for i, g := range groups {
-				g.first = i == 0
+			first := true
+			for _, g := range groups {
+				if g.inactive(now) {
+					inactive = append(inactive, g)
+					continue
+				}
+				g.first, first = first, false
 				a.groupView(c, pal, g, gi, at, &n)
 				gi++
 			}
+		}
+		a.inactiveSection(c, pal, inactive, gi, at, &n)
+		// A source moved to a closed section has no header to observe the release.
+		if a.projMove.id != "" && !a.projMove.dragging {
+			a.projMove = projectMove{at: -1}
+			c.Invalidate()
 		}
 		if a.set.SessionHistory {
 			a.endedSections(c, pal)
@@ -508,20 +527,20 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi, at int, n *int
 	// The group, its header and its rows, takes a project dragged to
 	// another place: a line shows where it would go.
 	grp := ui.Column(c.Key("group-" + g.key())).Shrink(0)
-	a.projectTarget(grp, g, at)
+	a.projectTarget(grp, g, at, pal, c.Now())
 	moving := g.project.ID != "" && a.projMove.id == g.project.ID
 	grp.Opacity(grp.Animate("moving", 1-0.6*b2f(moving), 120*time.Millisecond))
 	grp.Children(func() {
-		a.groupBody(c, pal, g, gi, moving, n)
-		if a.projMove.id != "" && a.projMove.host == g.host && at >= 0 {
-			a.insertionLine(c, pal, g, gi, at)
+		a.groupBody(c, pal, g, gi, n)
+		if d, over := ui.DragOver[projectDrag](grp); over && d.host == g.host && a.projMove.at >= 0 {
+			a.insertionLine(c, pal, g, gi, a.projMove.at)
 		}
 	})
 }
 
 // groupBody is a project's header, below a hairline apart from the one
 // above, and its sessions.
-func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving bool, n *int) {
+func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	id, key := g.project.ID, g.key()
 	collapsed := a.prefs.Collapsed[key]
 	needs := 0
@@ -551,17 +570,12 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 	// Dragged, the header takes its project to another place among its
 	// host's: a chip of it follows the pointer, and its group fades where
 	// it was.
-	if id != "" && !renaming && len(a.hostProjects(g.host)) > 1 {
+	if id != "" && !renaming && (len(g.sessions) == 0 || len(a.hostProjects(g.host)) > 1) {
 		hdr.Drag(projectDrag{g.host, id})
 		if hdr.Dragging() {
 			a.projMove.host, a.projMove.id = g.host, id
+			a.projMove.dragging = true
 			floating(hdr.Background(pal.popover), pal)
-		} else if moving {
-			a.defer_(func() {
-				if a.projMove.id == id {
-					a.projMove = projectMove{at: -1}
-				}
-			})
 		}
 	}
 	if hdr.Clicked() && !renaming {

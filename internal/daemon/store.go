@@ -152,13 +152,24 @@ func (d *Daemon) restore() {
 	if json.Unmarshal(data, &st) != nil {
 		return
 	}
+	d.projects = st.Projects
+	// The projects left without sessions start their clocks now: those
+	// whose sessions this start does not bring back, and, the first time a
+	// kerod that keeps EmptySince loads them, those empty before. That is
+	// written at once, so the next start finds the clocks already running.
+	defer func() {
+		d.mu.Lock()
+		changed := d.restoreProjectClocksLocked(time.Now().UnixMilli())
+		d.mu.Unlock()
+		if changed {
+			d.save()
+		}
+	}()
 	set := settings.Load()
 	if !set.RestoreSessions {
 		// The projects stay; the sessions of the last daemon do not.
-		d.projects = st.Projects
 		return
 	}
-	d.projects = st.Projects
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
 	for _, ss := range st.Sessions {
 		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, review: ss.Review, pr: ss.PR,

@@ -317,12 +317,17 @@ kero config edit                 # 在 $EDITOR 中打开它
 kero config check                # 报告未知的配置项、无效的值和agents.toml 的问题
 kero projects                    # 按边栏的顺序列出项目
 kero projects move <project> top # 移动：top、bottom、up、down 或位置（1 为顶部）
+kero projects --json             # section 为 active 或 inactive；sessionCount 统计所有状态的会话
+kero projects inactive my-app    # 只有 canMarkInactive 为 true 的项目才是整理候选项
+kero projects active my-app      # 移回活跃列表，从现在起重新计算七天
 kero skill setup                 # 教编程智能体使用 kero
 kero daemon status|stop|restart  # 管理 kerod
 kero daemon install-service      # 让 kerod 随系统启动（systemd、launchd）
 kero daemon serve                # 在前台运行 kerod，供服务管理器使用
 kero clients                     # 查看谁连接着 kerod
 ```
+
+整理边栏时，请从 `canMarkInactive` 为 `true` 的候选项中选择要移动的项目。`inactive` 和 `active` 都不会删除项目或关闭会话，也不接受 `--force`。项目可以用 ID、名称或唯一的 ID 前缀指定。对于远程项目，列出和移动时都要在 `projects` 前加上同一个 `-H <host>`。
 
 ## 其他机器
 

@@ -421,6 +421,7 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		i = slices.Index(d.sessions, last) + 1
 	}
 	d.sessions = slices.Insert(d.sessions, i, s)
+	d.projectMembershipChangedLocked("", s.project)
 	d.panes[pn.info.ID] = pn
 	info := d.sessionInfo(s)
 	d.mu.Unlock()
@@ -605,8 +606,7 @@ func (d *Daemon) removePane(id, why string) error {
 			s.zoomed = ""
 		}
 		if len(s.panes) == 0 {
-			d.sessions = slices.DeleteFunc(d.sessions, func(o *session) bool { return o == s })
-			d.unlinkLocked(s)
+			d.removeSessionLocked(s)
 		} else if s.focus == id {
 			s.focus = s.panes[0].info.ID
 		}
@@ -633,8 +633,7 @@ func (d *Daemon) closePanes(ref string) ([]*pane, error) {
 		d.mu.Unlock()
 		return nil, fmt.Errorf("no session %s", ref)
 	}
-	d.sessions = slices.DeleteFunc(d.sessions, func(o *session) bool { return o == s })
-	d.unlinkLocked(s)
+	d.removeSessionLocked(s)
 	d.amaSIDs.Delete(s.id)
 	d.assistantSIDs.Delete(s.id)
 	panes := s.panes
@@ -649,6 +648,18 @@ func (d *Daemon) closePanes(ref string) ([]*pane, error) {
 	d.changed()
 	d.log.Printf("session %s closed", s.id)
 	return panes, nil
+}
+
+func (d *Daemon) removeSessionLocked(s *session) {
+	d.sessions = slices.DeleteFunc(d.sessions, func(o *session) bool { return o == s })
+	d.projectMembershipChangedLocked(s.project, "")
+	d.unlinkLocked(s)
+}
+
+func (d *Daemon) moveSessionProjectLocked(s *session, project string) {
+	from := s.project
+	s.project = project
+	d.projectMembershipChangedLocked(from, project)
 }
 
 func (d *Daemon) move(p proto.MoveParams) error {
@@ -668,14 +679,14 @@ func (d *Daemon) move(p proto.MoveParams) error {
 		if s.assistant != "" {
 			return errors.New("an assistant's session is of no project")
 		}
-		s.project = d.projectFor(p.Project, "")
+		d.moveSessionProjectLocked(s, d.projectFor(p.Project, ""))
 	}
 	// An orchestrator takes its children along; a child taken to another
 	// project leaves its orchestrator's tree, which stays in its own. An
 	// assistant's children are of any project: they stay its own.
 	if s.orchestrator {
 		for _, k := range d.childrenLocked(s) {
-			k.project = s.project
+			d.moveSessionProjectLocked(k, s.project)
 		}
 	} else if o := d.sessionByIDLocked(d.parentLocked(s)); o != nil && o.assistant == "" && o.project != s.project {
 		s.parent = ""

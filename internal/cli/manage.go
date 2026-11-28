@@ -148,8 +148,8 @@ func projectNames(st proto.State) map[string]string {
 	return names
 }
 
-// projectsCmd is kero projects add, rename and remove.
-func projectsCmd(c *client.Client, st proto.State, sub string, args []string) error {
+// projectsCmd applies a project change to the daemon whose state we resolved it in.
+func projectsCmd(c interface{ Call(string, any, any) error }, st proto.State, sub string, args []string) error {
 	switch sub {
 	case "add":
 		f, err := parse(args, map[string]string{"n": "name", "name": "name"}, map[string]string{"json": "json"})
@@ -177,6 +177,16 @@ func projectsCmd(c *client.Client, st proto.State, sub string, args []string) er
 			return err
 		}
 		return c.Call("project.rename", proto.ProjectParams{ID: id, Name: strings.Join(args[1:], " ")}, nil)
+	case "inactive", "active":
+		if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+			return usageErr("kero projects %s <project>", sub)
+		}
+		id, err := findProject(st, args[0])
+		if err != nil {
+			return err
+		}
+		// kerod checks for sessions under its lock: the listing could be stale.
+		return c.Call("project.setInactive", proto.ProjectInactiveParams{ID: id, Inactive: sub == "inactive"}, nil)
 	case "remove", "rm", "close":
 		f, err := parse(args, nil, map[string]string{"force": "force", "f": "force"})
 		if err != nil {
@@ -195,7 +205,7 @@ func projectsCmd(c *client.Client, st proto.State, sub string, args []string) er
 		}
 		return c.Call("project.close", proto.IDParams{ID: id}, nil)
 	}
-	return usageErr("kero projects [ls] [--json] | add <folder> | rename <project> <name> | remove <project> | %s", moveUsage)
+	return usageErr("kero projects [ls] [--json] | add <folder> | rename <project> <name> | inactive <project> | active <project> | remove <project> | %s", moveUsage)
 }
 
 // moveSession is kero move <session> <project>: the session goes to the

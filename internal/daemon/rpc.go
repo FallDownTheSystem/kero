@@ -693,7 +693,7 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 				d.mu.Unlock()
 				return existing, nil
 			}
-			pr := proto.Project{ID: newID(), Name: name, Dir: dir}
+			pr := proto.Project{ID: newID(), Name: name, Dir: dir, EmptySince: time.Now().UnixMilli()}
 			d.projects = append(d.projects, pr)
 			d.mu.Unlock()
 			d.changed()
@@ -735,6 +735,13 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		d.mu.Unlock()
 		d.changed()
 		return true, nil
+
+	case "project.setInactive":
+		var p proto.ProjectInactiveParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.setProjectInactive(p, time.Now().UnixMilli())
 
 	case "project.close":
 		var p proto.IDParams

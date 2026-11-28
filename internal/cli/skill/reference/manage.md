@@ -23,6 +23,22 @@ Kero's helper agent, Ama, works with them:
     kero config get default-agent             # a setting, by the key kero config show lists
     kero config set notify-on-done false      # write one, as Settings does
 
+### Clean up the sessions sidebar
+
+List projects on the intended host with `kero projects --json`. `section` is
+`active` or `inactive`, including projects grouped automatically after seven
+days; `sessionCount` counts every session, even idle or exited ones. Propose
+only rows with `canMarkInactive: true`. If the user hasn't specified which
+projects to move, ask them to choose from that list first.
+
+Use `kero projects inactive <id>` for each intended empty project; undo with
+`kero projects active <id>`. For remote projects, use the same `-H <host>`
+before `projects` for the list and the move. If a session appeared since the
+list, skip that project. Never remove projects, close or move sessions, or use
+`--force` for sidebar cleanup.
+
+### Settings
+
 Every setting of the Settings window has a key, the prompts and a GitHub
 repository's own too (review-prompt, review-command,
 repo-commit-message-prompt…): change one by its key, never by editing the

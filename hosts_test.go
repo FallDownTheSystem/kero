@@ -158,6 +158,19 @@ func TestSidebarFlat(t *testing.T) {
 	}
 }
 
+func TestInactiveProjectsKeepHostStatusVisible(t *testing.T) {
+	a := testApp(t)
+	a.mergeState(a.local(), a.st)
+	h := withHost(t, a, "build")
+	a.mergeState(h, proto.State{Projects: []proto.Project{{ID: "rp-build", Name: "api", EmptySince: 1, Inactive: true}}})
+	h.conn = connConnecting
+	tt := ui.NewTester(a.view, 1100, 700)
+	tt.Frame()
+	if !tt.HasText("build") || tt.HasText("api") {
+		t.Fatalf("collapsed Inactive must hide the project but not its reconnecting host: %q", tt.Texts())
+	}
+}
+
 // With hosts, Open Project lists any machine's folders, this one's too,
 // with a switch between them.
 func TestPickerHosts(t *testing.T) {

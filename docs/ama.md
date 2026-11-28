@@ -8,6 +8,7 @@ description: Kero's helper agent, which starts and manages your sessions, worktr
 Ama is an agent that runs Kero for you. Its name comes from *amagaeru*, the Japanese tree frog. Click the frog at the bottom of the sessions sidebar, or press **Ctrl+Shift+A** (**⇧⌘A** on macOS), or choose **View › Ama**, and ask it things such as:
 
 - "Start a code review for every open PR in project X."
+- “Clean up the sessions sidebar.” Ama lists the empty projects it can move to **Inactive** and asks which you mean. If you name them, it moves just those. No projects are removed and no sessions are closed. Ask Ama to move a project back to **Active projects** to undo it.
 - "Clean up all old worktrees."
 - "Add a new project for this folder and start an orchestrator there with this goal."
 - "Which sessions need me?"

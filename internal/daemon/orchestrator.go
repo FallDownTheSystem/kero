@@ -318,7 +318,7 @@ func (d *Daemon) adoptLocked(s *session, p proto.ParentParams) error {
 	// An assistant's child stays in its own project.
 	s.parent = o.id
 	if o.assistant == "" {
-		s.project = o.project
+		d.moveSessionProjectLocked(s, o.project)
 	}
 	return nil
 }

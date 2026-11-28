@@ -165,6 +165,25 @@ type Project struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Dir  string `json:"dir,omitempty"`
+	// EmptySince is when the project last came to have no sessions, in
+	// Unix milliseconds: 0 while it has sessions, or not known yet. kerod
+	// starts it on a new project, on the close of its last session, and,
+	// for a project empty when kerod first keeps it, on that load.
+	EmptySince int64 `json:"emptySince,omitempty"`
+	// Inactive is a project the user put among the inactive ones; its
+	// first session takes it out again.
+	Inactive bool `json:"inactive,omitempty"`
+}
+
+// IsInactive reports the project's effective sidebar section. An unknown clock
+// from an older daemon does not make an empty project inactive.
+func (p Project) IsInactive(sessionCount int, now time.Time) bool {
+	return p.ID != "" && sessionCount == 0 && (p.Inactive || p.EmptySince > 0 && now.Sub(time.UnixMilli(p.EmptySince)) > 7*24*time.Hour)
+}
+
+// CanChangeSection requires an empty project and a daemon that tracks its clock.
+func (p Project) CanChangeSection(sessionCount int) bool {
+	return p.ID != "" && sessionCount == 0 && p.EmptySince > 0
 }
 
 // Pane is a terminal the daemon keeps running: a shell in a
@@ -1294,6 +1313,12 @@ type (
 	MoveProjectParams struct {
 		ID    string `json:"id"`
 		Index int    `json:"index"`
+	}
+	// ProjectInactiveParams puts a project among the inactive ones, or
+	// takes it out (project.setInactive).
+	ProjectInactiveParams struct {
+		ID       string `json:"id"`
+		Inactive bool   `json:"inactive"`
 	}
 	ReadResult struct {
 		Text string `json:"text"`

@@ -323,6 +323,16 @@ kero daemon serve                # run kerod in the foreground, for a service ma
 kero clients                     # who is connected to kerod
 ```
 
+### Move empty projects to Inactive
+
+```sh
+kero projects --json            # inspect before moving anything
+kero projects inactive my-app   # move just this empty project to Inactive
+kero projects active my-app     # bring it back and restart its seven-day clock
+```
+
+Each JSON project keeps its ID, name and other fields. `section` is the current sidebar section (`active` or `inactive`), including automatic moves; `sessionCount` counts sessions of every status. Only rows with `canMarkInactive: true` are candidates for cleanup. Choose the intended projects; neither command removes a project or closes sessions, and neither accepts `--force`. Use an ID, a name, or a unique ID prefix. For a remote project, use the same `-H <host>` before `projects` for listing and moving.
+
 ## Other machines
 
 `-H <host>` before the command, or `$KERO_HOST`, points a command that acts on sessions at kerod on another machine: a host you added, or an address such as `me@devbox` or `wsl://Ubuntu`. See [Remote Hosts](./remote.md).

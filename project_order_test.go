@@ -172,6 +172,91 @@ func TestDragProjectInPlace(t *testing.T) {
 	}
 }
 
+func TestDragProjectSourceDisappears(t *testing.T) {
+	a, _ := orderApp(t)
+	a.st.Sessions = a.st.Sessions[:2] // gamma is empty and can become inactive
+	a.project("p3").EmptySince = time.Now().UnixMilli()
+	tt := ui.NewTester(a.view, 1100, 640)
+	tt.Frame()
+	r, ok := tt.Find("gamma")
+	if !ok {
+		t.Fatal("missing source header")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	tt.Move(x+12, y)
+	tt.Frame()
+	if a.projMove.id != "p3" {
+		t.Fatalf("drag did not start: %+v", a.projMove)
+	}
+	// A state update hides the source in the closed Inactive section before release.
+	a.project("p3").Inactive = true
+	tt.Frame()
+	tt.Release(x+12, y)
+	tt.Frame()
+	tt.Frame()
+	if a.projMove != (projectMove{at: -1}) {
+		t.Errorf("missing source left a sidebar drag: %+v", a.projMove)
+	}
+}
+
+func TestDragProjectAcrossHiddenNeighbor(t *testing.T) {
+	for _, tc := range []struct {
+		source, target string
+		place          int
+	}{
+		{"alpha", "gamma", -1}, // before gamma: already there
+		{"gamma", "api", -1},   // after alpha: already there
+		{"gamma", "alpha", 0},  // before alpha: a real reorder
+	} {
+		t.Run(tc.source+"-to-"+tc.target, func(t *testing.T) {
+			a, moved := orderApp(t)
+			a.st.Sessions = slices.Delete(a.st.Sessions, 1, 2)
+			a.project("p2").EmptySince = time.Now().UnixMilli()
+			a.project("p2").Inactive = true
+			tt := ui.NewTester(a.view, 1100, 640)
+			tt.Frame()
+			src, ok := tt.Find(tc.source)
+			if !ok {
+				t.Fatal("missing source header")
+			}
+			dst, ok := tt.Find(tc.target)
+			if !ok {
+				t.Fatal("missing drop target")
+			}
+			x, y := src.X+src.W/2, src.Y+src.H/2
+			tx, ty := dst.X+dst.W/2, dst.Y+2
+			tt.Press(x, y)
+			tt.Move(x+12, y)
+			tt.Frame()
+			tt.Move(tx, ty)
+			tt.Frame()
+			tt.Frame()
+			if a.projMove.id == "" || a.projMove.at != tc.place {
+				t.Errorf("drag %+v, want insertion place %d", a.projMove, tc.place)
+			}
+			tt.Release(tx, ty)
+			tt.Frame()
+			tt.Frame()
+			if tc.place == 0 {
+				if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p3", "p1", "p2"}) {
+					t.Errorf("gamma did not move above alpha: %v", got)
+				}
+				wantMoved(t, moved, proto.MoveProjectParams{ID: "p3", Index: 0})
+				return
+			}
+			if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p1", "p2", "p3"}) {
+				t.Errorf("no-op drag moved the hidden project: %v", got)
+			}
+			select {
+			case p := <-moved:
+				t.Errorf("kerod was asked to move %+v", p)
+			case <-time.After(100 * time.Millisecond):
+			}
+		})
+	}
+}
+
 // The project's menu moves it up, down, to the top and to the bottom.
 func TestMoveProjectFromMenu(t *testing.T) {
 	a, moved := orderApp(t)

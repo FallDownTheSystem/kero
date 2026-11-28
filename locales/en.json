@@ -168,6 +168,10 @@
   "sidebarMoveDown": "Move Down",
   "sidebarMoveToTop": "Move to Top",
   "sidebarMoveToBottom": "Move to Bottom",
+  "sidebarInactive": "Inactive",
+  "sidebarMoveToInactive": "Move to Inactive",
+  "sidebarMoveToActive": "Move to Active projects",
+  "sidebarActiveProjects": "Active projects",
   "sidebarNeedsYou": "{count} needs you",
   "@sidebarNeedsYou": {
     "placeholders": {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -21,9 +22,10 @@ type projectDrag struct {
 // go (before the project at that index; the count of them for the end), or
 // -1 for nowhere new.
 type projectMove struct {
-	host *host
-	id   string
-	at   int
+	host     *host
+	id       string
+	at       int
+	dragging bool // the source header reported a drag this frame
 }
 
 // hostProjects returns the ids of a host's projects, in the sidebar's order,
@@ -90,11 +92,36 @@ func insertionIndex(from, place int) int {
 	return place
 }
 
+// crossesSectionProject reports whether a move passes another project in
+// this section. Passing only hidden projects must not change the saved order.
+func (a *App) crossesSectionProject(ids []string, from, place int, inactive bool, now time.Time) bool {
+	if from < 0 || place < 0 || place > len(ids) {
+		return false
+	}
+	lo, hi := place, from
+	if place > from {
+		lo, hi = from+1, place
+	}
+	return slices.ContainsFunc(ids[lo:hi], func(id string) bool {
+		g, empty := a.emptyGroup(id)
+		return (empty && g.inactive(now)) == inactive
+	})
+}
+
 // projectTarget makes a group of the sidebar take a project dragged from
 // its host: over it, the place the project would go to is before the group
 // or after it, by which half of the group the pointer is in; let go, it
 // moves there.
-func (a *App) projectTarget(grp ui.Element, g group, at int) {
+func (a *App) projectTarget(grp ui.Element, g group, at int, pal *palette, now time.Time) {
+	if a.projMove.id != "" && a.projMove.host == g.host {
+		dragged, empty := a.emptyGroup(a.projMove.id)
+		if g.inactive(now) != (empty && dragged.inactive(now)) {
+			if a.dropSection(grp, g.inactive(now), now) {
+				grp.Background(pal.rowHover)
+			}
+			return
+		}
+	}
 	if g.project.ID == "" {
 		return
 	}
@@ -103,22 +130,21 @@ func (a *App) projectTarget(grp ui.Element, g group, at int) {
 	if here < 0 {
 		return
 	}
-	if d, over := ui.DragOver[projectDrag](grp); over && d.host == g.host {
+	if d, over := ui.DragOver[projectDrag](grp); over && d.host == g.host && d.id == a.projMove.id {
 		if _, y, in := grp.PointerPosition(); in {
 			place := here
 			if y > grp.Bounds().H/2 {
 				place++
 			}
 			from := slices.Index(ids, d.id)
-			// Where it is already shows nothing.
-			if from >= 0 && place != from && place != from+1 {
+			if a.crossesSectionProject(ids, from, place, g.inactive(now), now) {
 				a.projMove.at = place
 			}
 		}
 	}
-	if d, ok := ui.Drop[projectDrag](grp); ok && d.host == g.host && at >= 0 {
+	if d, ok := ui.Drop[projectDrag](grp); ok && d.host == g.host && d.id == a.projMove.id && at >= 0 {
 		from := slices.Index(ids, d.id)
-		if from >= 0 {
+		if (at == here || at == here+1) && a.crossesSectionProject(ids, from, at, g.inactive(now), now) {
 			id, to := d.id, insertionIndex(from, at)
 			a.defer_(func() { a.moveProject(id, to) })
 		}
@@ -128,25 +154,52 @@ func (a *App) projectTarget(grp ui.Element, g group, at int) {
 // projectMenu adds the project's menu its moves among its host's projects.
 func (a *App) projectMenu(m *ui.Menu, g group) {
 	id := g.project.ID
-	ids := a.hostProjects(g.host)
-	i := slices.Index(ids, id)
-	if id == "" || i < 0 || len(ids) < 2 {
+	now := time.Now()
+	inactive := g.inactive(now)
+	if g.canChangeSection() {
+		label := locales.SidebarMoveToInactive()
+		if inactive {
+			label = locales.SidebarMoveToActive()
+		}
+		if m.Item(label).Chosen() {
+			a.setProjectInactive(id, !inactive)
+		}
+	}
+	if id == "" {
 		return
 	}
-	last := len(ids) - 1
+	// The daemon stores one order. Skip projects in the other section so
+	// each menu command moves one visible position.
+	ids := a.hostProjects(g.host)
+	var slots []int
+	i := -1
+	for at, other := range ids {
+		empty, ok := a.emptyGroup(other)
+		if (ok && empty.inactive(now)) != inactive {
+			continue
+		}
+		if other == id {
+			i = len(slots)
+		}
+		slots = append(slots, at)
+	}
+	if i < 0 || len(slots) < 2 {
+		return
+	}
+	last := len(slots) - 1
 	m.Submenu(locales.SidebarMove(), func(m *ui.Menu) {
 		if m.Item(locales.SidebarMoveUp()).Disabled(i == 0).Chosen() {
-			a.moveProject(id, i-1)
+			a.moveProject(id, slots[i-1])
 		}
 		if m.Item(locales.SidebarMoveDown()).Disabled(i == last).Chosen() {
-			a.moveProject(id, i+1)
+			a.moveProject(id, slots[i+1])
 		}
 		m.Separator()
 		if m.Item(locales.SidebarMoveToTop()).Disabled(i == 0).Chosen() {
-			a.moveProject(id, 0)
+			a.moveProject(id, slots[0])
 		}
 		if m.Item(locales.SidebarMoveToBottom()).Disabled(i == last).Chosen() {
-			a.moveProject(id, last)
+			a.moveProject(id, slots[last])
 		}
 	})
 }
@@ -155,8 +208,7 @@ func (a *App) projectMenu(m *ui.Menu, g group) {
 // the place the project would go to: a line in the gap above the group, or
 // below the host's last.
 func (a *App) insertionLine(c *ui.Context, pal *palette, g group, gi, at int) {
-	ids := a.hostProjects(g.host)
-	here := slices.Index(ids, g.project.ID)
+	here := slices.Index(a.hostProjects(g.host), g.project.ID)
 	if here < 0 {
 		return
 	}
@@ -171,7 +223,7 @@ func (a *App) insertionLine(c *ui.Context, pal *palette, g group, gi, at int) {
 			top = 2
 		}
 		line().Top(top/2 - 1)
-	case at == len(ids) && here == len(ids)-1:
+	case at == here+1:
 		line().Bottom(-10)
 	}
 }
