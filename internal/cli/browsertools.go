@@ -43,15 +43,11 @@ func browserToolsScript(pos, rest []string, stdin io.Reader, origin string, time
 	return "(" + browserToolsJS + ")(" + string(params) + ")", nil
 }
 
+// The top document's preload (internal/webmcp) keeps the tools of the page
+// and of its frames, and the connections to frames, between calls.
 const browserToolsJS = `async ([name, input, origin, timeout]) => {
   if (origin && location.origin !== origin) throw new Error('Page origin changed; no tool was called');
-  const ctx = document.modelContext;
-  if (!ctx?.getTools) throw new Error('WebMCP discovery is unavailable on this page');
-  const tools = (await ctx.getTools()).filter(t => t.source === window);
-  if (!name) return tools.map(({name, title, description, inputSchema, outputSchema, annotations, origin}) =>
-    ({name, title, description, inputSchema, outputSchema, annotations, origin}));
-  const tool = tools.find(t => t.name === name);
-  if (!tool) throw new Error('No tool named ' + name + ' on this page');
-  if (!ctx.executeTool) throw new Error('WebMCP calls are unavailable on this page');
-  return await ctx.executeTool(tool, JSON.parse(input), {signal: AbortSignal.timeout(timeout)});
+  const host = window.__keroWebMCP;
+  if (!host) throw new Error('WebMCP discovery is unavailable on this page');
+  return name ? await host.call(name, input, timeout) : await host.list();
 }`
