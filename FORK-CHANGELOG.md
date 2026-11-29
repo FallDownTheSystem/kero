@@ -5,6 +5,15 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.8
+
+- Browser panes list and call WebMCP tools in a page's iframes too.
+  A frame can publish tools with `registerTool`; a frame from another site needs
+  `allow="tools"` and `exposedTo` naming the page. Frames can also use the
+  [WebMCP frame adapter](https://github.com/FallDownTheSystem/WebMCP#publish-actions).
+  `kero browser tools list` shows frame tools as `<frame id>:<name>` with the frame's origin.
+  List again after a frame loads another page or the page reloads.
+
 ## 2.1.36-fork.7
 
 - The sessions sidebar groups projects under **Inactive** after more than seven days without an open session.
