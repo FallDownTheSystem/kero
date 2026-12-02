@@ -5,6 +5,40 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.9
+
+Built on MyGo 0.11.1, MyGo's latest release, with the fork's MyGo
+changes on top. It brings MyGo's changes since 0.10.0, among them, on
+Windows:
+
+- **Badge the Dock icon** (Settings › Notifications) now shows its
+  count on Kero's taskbar button, as a red disc, where it showed
+  nowhere before. Set it to Off to hide it.
+- In a Markdown file in the viewer or an editor pane, Enter continues a
+  list, a task list or a quote. A paste of several lines into several
+  carets puts a line at each caret.
+- Git diffs mark lines added after a file's last line break where git
+  marks them, and no longer mark the empty line after a new file's last
+  line break as added. Staging or unstaging some lines of a new file
+  keeps the line break after the last line staged.
+- Dragging over a diff's line numbers scrolls the diff while the
+  pointer is held above or below it. Shift-click still extends the
+  selection from the line it started at, and Ctrl-click still adds or
+  removes a line.
+- A window restored onto a display that is smaller than it was, or onto
+  another one because its display is gone, fits that display's work area.
+- Terminals link a Windows path as a whole, from its drive letter, pass
+  a sideways scroll to programs that take the mouse, and read Ghostty
+  themes from `~/.config/ghostty/themes` too.
+- Space clicks a focused button when it is released.
+- Windows' Settings › Apps shows Kero's version after an update.
+- A crash that ends Kero is written to `crash.log` in Kero's logs folder.
+- The installer installs into a folder of Kero's own when the folder
+  you choose already holds other files.
+
+Browser panes still zoom with Ctrl+wheel and Ctrl+Plus and Minus, which
+MyGo 0.11 turns off for pages by default.
+
 ## 2.1.36-fork.8
 
 - Browser panes list and call WebMCP tools in a page's iframes too.
