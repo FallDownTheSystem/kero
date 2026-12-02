@@ -79,7 +79,9 @@ func testApplyLines(t *testing.T, editable bool) {
 
 // A text's last line ending is the empty line after it in an editable
 // diff: staging, unstaging or discarding it, or a whole change, adds or
-// drops that ending alone, and an empty text has no line to keep. A diff
+// drops that ending alone, and an empty text has no line to keep, but for
+// a new file, where that empty line is no change and the ending goes with
+// the last line taken. A diff
 // that is not editable has no such line: each line keeps its ending, and
 // a last line without one is a line changed.
 func TestApplyLineEndings(t *testing.T) {
@@ -93,7 +95,6 @@ func TestApplyLineEndings(t *testing.T) {
 	}{
 		{"a new file staged whole", "", "a\n", nil, false, "a\n", false},
 		{"a new file without an ending, whole", "", "a", nil, false, "a", false},
-		{"a new file's ending unstaged", "", "one\ntwo\n", newLine(2), true, "one\ntwo", true},
 		{"a new file's last line unstaged", "", "one\ntwo\n", newLine(1), true, "one\n", false},
 		{"a new file's last line staged", "", "one\ntwo\n", newLine(1), false, "two\n", false},
 		{"a new file unstaged whole", "", "one\ntwo\n", nil, true, "", false},

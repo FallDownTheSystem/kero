@@ -98,8 +98,10 @@ func (a *App) ensureWeb(p *proto.Pane) *webEntry {
 	}
 	v, err := a.win.NewWebView(mygo.WebViewOptions{
 		// window.kero, in local pages (bridge.go), and WebMCP, in every frame.
+		// A browser's page zooms with Ctrl+wheel and Ctrl+Plus and Minus,
+		// which MyGo leaves off by default since 0.11.
 		Page: mygo.PageOptions{DevTools: mygo.DevToolsEnabled, UserAgentSuffix: browserUA(), ContentRules: a.adRules(),
-			PreloadScript: webmcp.Preload(bridgeScript + preloadConsole()), PreloadAllFrames: true},
+			PreloadScript: webmcp.Preload(bridgeScript + preloadConsole()), PreloadAllFrames: true, ZoomControl: true},
 	})
 	if err != nil {
 		e.err = err.Error()

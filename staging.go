@@ -561,7 +561,10 @@ func chosenLines(hunks []editor.DiffHunk, sel []editor.DiffLineRange) (func(edit
 // ending or drops it, and an empty text has no line, though its buffer
 // holds an empty one. One that is not, as a staged change's, compares
 // them with their endings, as git does, and has no line after a final
-// ending: its last line taken keeps its own.
+// ending: its last line taken keeps its own. An empty text's empty line
+// pairs, in an editable diff, with the empty line after a new text's
+// final ending, as git counts no line after it: that ending is then the
+// last line's taken, not a line of its own.
 func applyLines(d *editor.DiffState, hunks []editor.DiffHunk, take func(editor.DiffSide, int) bool, ending string) string {
 	old, new, eol := d.Old, d.New, !d.Editable
 	var out strings.Builder
@@ -576,7 +579,8 @@ func applyLines(d *editor.DiffState, hunks []editor.DiffHunk, take func(editor.D
 	}
 	pos := 0
 	n := old.LineCount()
-	if n == 1 && old.Line(0) == "" || eol && old.Line(n-1) == "" {
+	empty := n == 1 && old.Line(0) == ""
+	if empty || eol && old.Line(n-1) == "" {
 		n--
 	}
 	for _, h := range hunks {
@@ -596,7 +600,9 @@ func applyLines(d *editor.DiffState, hunks []editor.DiffHunk, take func(editor.D
 	for l := pos; l < n; l++ {
 		add(old, l)
 	}
-	if eol {
+	last := new.LineCount() - 1
+	paired := empty && last > 0 && new.Line(last) == "" && (len(hunks) == 0 || hunks[len(hunks)-1].NewEnd <= last)
+	if eol || paired {
 		out.WriteString(end)
 	}
 	return out.String()
