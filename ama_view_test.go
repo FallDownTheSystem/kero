@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"image"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
@@ -225,5 +229,104 @@ func TestAmaDrivesWithoutRemoteControl(t *testing.T) {
 	}
 	if a.drives(&host{name: "build"}, true) {
 		t.Error("another machine's call passed for Ama's")
+	}
+}
+
+// The frog's hop starts and ends at rest, rises 4 DIPs, never sinks below
+// the pond, and its ring has gone before the next hop.
+func TestAmaHop(t *testing.T) {
+	rest := amaPose{sx: 1, sy: 1, ripple: -1, still: true}
+	if p := amaHop(0); p.dy != 0 || p.sx != 1 || p.sy != 1 || p.ripple != -1 || p.still {
+		t.Errorf("at 0: %+v, want at rest and about to move", p)
+	}
+	if p := amaHop(amaHopCycle - time.Millisecond); p != rest {
+		t.Errorf("at the hop's end: %+v, want %+v", p, rest)
+	}
+	if p := amaHop(330 * time.Millisecond); p.dy != -4 {
+		t.Errorf("at the apex: dy %v, want -4", p.dy)
+	}
+	for ms := 0; ms < 1500; ms++ {
+		if p := amaHop(time.Duration(ms) * time.Millisecond); p.dy > 0 {
+			t.Fatalf("at %dms the frog sinks %v", ms, p.dy)
+		}
+	}
+	if p := amaHop(600 * time.Millisecond); p.ripple <= 0 {
+		t.Errorf("no ring after landing: %+v", p)
+	}
+	if p := amaHop(1300 * time.Millisecond); p.ripple != -1 || !p.still {
+		t.Errorf("at 1300ms: %+v, want the ring gone", p)
+	}
+}
+
+// While Ama works, the frog hops, asking for frames only then, and lands
+// as Ama stops; with Reduce Motion it sits still and asks for none.
+func TestAmaFrogHops(t *testing.T) {
+	a := testApp(t)
+	a.st.Sessions = append(a.st.Sessions, proto.Session{
+		ID: "ama1", Ama: true, Name: "Ama",
+		Pane:  proto.Pane{ID: "am", Status: proto.Working, Progress: -1},
+		Panes: []proto.Pane{{ID: "am", Status: proto.Working, Progress: -1}}, Focus: "am",
+	})
+	ama := &a.st.Sessions[len(a.st.Sessions)-1]
+	tt := ui.NewTester(a.view, 1100, 640)
+	tt.Frame()
+	frog, ok := tt.Find(locales.AmaTitle())
+	if !ok {
+		t.Fatal("no frog")
+	}
+	crop := func() []byte {
+		img := tt.Image()
+		b := image.Rect(int(frog.X), int(frog.Y), int(frog.X+frog.W), int(frog.Y+frog.H))
+		var px []byte
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			px = append(px, img.Pix[img.PixOffset(b.Min.X, y):img.PixOffset(b.Max.X, y)]...)
+		}
+		return px
+	}
+	still := crop()
+	if info, _ := tt.Access(locales.AmaTitle()); !strings.Contains(info.Description, locales.StatusWorking()) {
+		t.Errorf("working, the frog's description is %q", info.Description)
+	}
+	if !tt.FramePending() {
+		t.Fatal("a hopping frog asks for no frame")
+	}
+	tt.Advance(330 * time.Millisecond)
+	tt.Frame()
+	if bytes.Equal(crop(), still) {
+		t.Error("the frog at its apex looks as at rest")
+	}
+
+	// Ama stops mid-hop: the frog lands and sits.
+	ama.Status, ama.Pane.Status, ama.Panes[0].Status = proto.Idle, proto.Idle, proto.Idle
+	tt.Frame()
+	tt.Advance(1300 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Error("the frog asks for frames after landing")
+	}
+	if !bytes.Equal(crop(), still) {
+		t.Error("the frog didn't come back to rest")
+	}
+	if info, _ := tt.Access(locales.AmaTitle()); strings.Contains(info.Description, locales.StatusWorking()) {
+		t.Errorf("idle, the frog's description is %q", info.Description)
+	}
+
+	// Reduce Motion: a ring that stays, and no frames.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	ama.Status, ama.Pane.Status, ama.Panes[0].Status = proto.Working, proto.Working, proto.Working
+	tt.Frame()
+	tt.Frame()
+	reduced := crop()
+	if tt.FramePending() {
+		t.Error("with Reduce Motion the frog asks for frames")
+	}
+	if bytes.Equal(reduced, still) {
+		t.Error("with Reduce Motion nothing shows Ama works")
+	}
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if !bytes.Equal(crop(), reduced) {
+		t.Error("with Reduce Motion the frog moves")
 	}
 }

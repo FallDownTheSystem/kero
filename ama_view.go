@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,6 +63,10 @@ type amaState struct {
 	history []proto.Conversation
 	// confirm asks before History deletes chats, in Ama's window.
 	confirm *confirmation
+	// hopFrom is when the frog started hopping, as Ama started working,
+	// zero while it sits; hopUntil is when it stops, at the end of the hop
+	// it is in as Ama stops, zero while Ama works (hopping).
+	hopFrom, hopUntil time.Time
 }
 
 // amaSession is Ama's session, of this machine's kerod; nil while it has
@@ -206,23 +211,27 @@ func (a *App) resumeAma(cv proto.Conversation) {
 
 // amaButton is the frog at the bottom of the sessions sidebar, which opens
 // and closes Ama's window, with a dot while Ama waits for the user or has
-// an answer the user hasn't read.
+// an answer the user hasn't read. While Ama works, the frog hops on its
+// pond (drawAmaFrog).
 func (a *App) amaButton(c *ui.Context, pal *palette) {
 	s := a.amaSession()
 	tip := a.tip(locales.AmaTitle(), amaAction)
-	b := ui.ButtonBase(c.Key("ama")).Size(28, 26).Radius(6).Center().TextColor(pal.textMuted).Label(locales.AmaTitle())
+	b := ui.ButtonBase(c.Key("ama")).Size(28, 26).Radius(6).Label(locales.AmaTitle())
 	pointerTooltip(c, b, "ama-tip", tip+" · "+locales.AmaAbout())
+	frog := pal.textMuted
 	switch {
 	case b.Pressed():
 		b.Background(pal.rowHover.Alpha(0.12))
 	case b.Hovered() || a.ama.open:
 		b.Background(pal.rowHover)
-		b.TextColor(pal.text)
+		frog = pal.text
 	}
 	waiting := s != nil && s.Status == proto.Waiting
 	unread := s != nil && s.Unread && !a.ama.open
+	working := s != nil && s.Status == proto.Working
+	from, until := a.ama.hopping(working, c.Now())
+	b.Draw(func(p *ui.Painter, r ui.Rect) { drawAmaFrog(p, r, frog, from, until) })
 	b.Children(func() {
-		ui.Icon(c, amaFrog).Size(16, 16)
 		if waiting || unread {
 			// An answer to read takes the theme's green, as the History
 			// graph's lanes take the terminal's colors: a grey dot on the
@@ -234,8 +243,11 @@ func (a *App) amaButton(c *ui.Context, pal *palette) {
 			ui.Box(c.Key("dot")).Absolute().Top(3).Right(3).Size(6, 6).Radius(3).Background(dot).PassThrough()
 		}
 	})
-	if waiting {
+	switch {
+	case waiting:
 		b.Description(locales.AmaWaiting())
+	case working:
+		b.Description(locales.StatusWorking())
 	}
 	if b.Clicked() {
 		a.toggleAma()
@@ -245,6 +257,153 @@ func (a *App) amaButton(c *ui.Context, pal *palette) {
 			a.resetAmaWindow()
 		}
 	})
+}
+
+// amaHopCycle is the time of one of the frog's hops, with the rest after
+// it.
+const amaHopCycle = 1500 * time.Millisecond
+
+// hopping updates when the frog hops as Ama works or not at now, and
+// returns it. A hop starts from rest as Ama starts working; as Ama stops,
+// the frog finishes the hop it is in, and if Ama starts again before it
+// lands, it hops on in the same rhythm.
+func (m *amaState) hopping(working bool, now time.Time) (from, until time.Time) {
+	over := !m.hopUntil.IsZero() && !now.Before(m.hopUntil)
+	switch {
+	case working && (m.hopFrom.IsZero() || over):
+		m.hopFrom, m.hopUntil = now, time.Time{}
+	case working:
+		m.hopUntil = time.Time{}
+	case over:
+		m.hopFrom, m.hopUntil = time.Time{}, time.Time{}
+	case !m.hopFrom.IsZero() && m.hopUntil.IsZero():
+		hops := (now.Sub(m.hopFrom) + amaHopCycle - 1) / amaHopCycle
+		m.hopUntil = m.hopFrom.Add(hops * amaHopCycle)
+	}
+	return m.hopFrom, m.hopUntil
+}
+
+// amaPose is the frog's pose in its hop: dy moves it up (negative), and
+// sx and sy stretch it around its feet. ripple is how far the ring it
+// leaves on the pond as it lands has spread, 0 to 1, or -1 while there is
+// none; still is true once frog and ring are at rest until the next hop.
+type amaPose struct {
+	dy, sx, sy, ripple float32
+	still              bool
+}
+
+// amaKeys are the frog's crouch, takeoff, flight, landing and squash, as
+// milliseconds into the hop and its stretch then; its height comes from
+// the parabola of its flight.
+var amaKeys = [...]struct{ ms, sx, sy float32 }{
+	{0, 1, 1},
+	{130, 1.08, 0.86},
+	{210, 0.95, 1.08},
+	{330, 1, 1},
+	{450, 0.96, 1.06},
+	{530, 1, 1},
+	{590, 1.08, 0.88},
+	{720, 1, 1},
+}
+
+const (
+	amaJump       = 4   // how high the frog jumps, in DIPs
+	amaTakeoff    = 130 // ms into the hop as it leaves the pond
+	amaTouchdown  = 530 // and as it lands
+	amaRippleTime = 700 // how long its ring spreads, in ms
+)
+
+// amaHop is the frog's pose at elapsed since it started hopping.
+func amaHop(elapsed time.Duration) amaPose {
+	ms := float32(elapsed%amaHopCycle) / float32(time.Millisecond)
+	pose := amaPose{sx: 1, sy: 1, ripple: -1}
+	for i := 1; i < len(amaKeys); i++ {
+		k0, k1 := amaKeys[i-1], amaKeys[i]
+		if ms < k1.ms {
+			// Eased between poses, so that each one holds a moment.
+			u := (ms - k0.ms) / (k1.ms - k0.ms)
+			u = u * u * (3 - 2*u)
+			pose.sx = k0.sx + (k1.sx-k0.sx)*u
+			pose.sy = k0.sy + (k1.sy-k0.sy)*u
+			break
+		}
+	}
+	if ms > amaTakeoff && ms < amaTouchdown {
+		u := (ms - amaTakeoff) / (amaTouchdown - amaTakeoff)
+		pose.dy = -amaJump * 4 * u * (1 - u)
+	}
+	if ms >= amaTouchdown && ms < amaTouchdown+amaRippleTime {
+		pose.ripple = (ms - amaTouchdown) / amaRippleTime
+	}
+	pose.still = ms >= amaTouchdown+amaRippleTime
+	return pose
+}
+
+// drawAmaFrog paints the frog of Ama's button in r, in color col, hopping
+// from from until until (zero while Ama works) as amaHop poses it, and
+// still when it doesn't hop. It asks for frames only while the frog or its
+// ring moves, and for the next hop while it sits. With Reduce Motion, a
+// ring that stays shows Ama works instead.
+func drawAmaFrog(p *ui.Painter, r ui.Rect, col ui.Color, from, until time.Time) {
+	icon := ui.Rect{X: r.X + (r.W-16)/2, Y: r.Y + (r.H-16)/2, W: 16, H: 16}
+	// The frog's feet: at the bottom of the frog, 0.9 of the icon down,
+	// as its viewBox keeps a padding under them.
+	fx, fy := icon.X+icon.W/2, icon.Y+icon.H*0.9
+	now := p.Now()
+	pose := amaPose{sx: 1, sy: 1, ripple: -1}
+	switch {
+	case from.IsZero() || !until.IsZero() && !now.Before(until):
+	case p.Preferences().ReduceMotion:
+		if until.IsZero() {
+			amaRipple(p, fx, fy, 9, col.Alpha(0.4))
+		}
+	default:
+		elapsed := now.Sub(from)
+		pose = amaHop(elapsed)
+		if pose.still {
+			p.After(amaHopCycle - elapsed%amaHopCycle)
+		} else {
+			p.AnimationFrameRate(60)
+		}
+	}
+	if pose.ripple >= 0 {
+		u := pose.ripple
+		out := 1 - (1-u)*(1-u)*(1-u)
+		amaRipple(p, fx, fy, 4+7*out, col.Alpha(0.5*(1-u)))
+	}
+	if pose.dy == 0 && pose.sx == 1 && pose.sy == 1 {
+		p.Icon(amaFrog, icon, col)
+		return
+	}
+	t := ui.Scaling(pose.sx, pose.sy).Then(ui.Translation(0, pose.dy))
+	p.Transform(t, fx, fy, func() { p.Icon(amaFrog, icon, col) })
+}
+
+// amaRipple strokes the frog's ring on the pond: an ellipse around its
+// feet at (x, y), rx wide each side and a third of that high. Its back
+// half, above the feet, is left out where the frog sits in front of it,
+// 8 DIPs either side of the feet, as the frog's belly is half seen
+// through and the ring would cross it as a stripe: a narrow ring shows its
+// front alone, a wide one its back at the sides.
+func amaRipple(p *ui.Painter, x, y, rx float32, col ui.Color) {
+	const hide, steps = 8, 48
+	ry := rx * 0.32
+	var back float64 // how far around the back the ring shows, from each side
+	if rx > hide {
+		back = math.Acos(hide / float64(rx))
+	}
+	var ring ui.Path
+	from, to := math.Pi-back, 2*math.Pi+back
+	for i := 0; i <= steps; i++ {
+		a := from + (to-from)*float64(i)/steps
+		px, py := x+rx*float32(math.Cos(a)), y-ry*float32(math.Sin(a))
+		if i == 0 {
+			ring.MoveTo(px, py)
+		} else {
+			ring.LineTo(px, py)
+		}
+	}
+	p.StrokePath(&ring, 1, col)
 }
 
 // amaView is Ama's window: a header, which drags it, with New Chat,

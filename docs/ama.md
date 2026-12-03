@@ -15,7 +15,7 @@ Ama is an agent that runs Kero for you. Its name comes from *amagaeru*, the Japa
 - "Close every finished session in project Y."
 - "How do I run a setup script in new worktrees?"
 
-Ama is an ordinary agent session in a real terminal. It runs your default agent, or the one you pick in **Settings › Agents › Ama** (`ama-agent`). It doesn't do project work itself: for real work it starts a session, or an [orchestrator](./orchestrators.md), in the right project. It belongs to no project, and there is one Ama. The sidebar doesn't list it, Needs You doesn't count it, and it sends no notifications. The frog shows a dot while Ama waits for you.
+Ama is an ordinary agent session in a real terminal. It runs your default agent, or the one you pick in **Settings › Agents › Ama** (`ama-agent`). It doesn't do project work itself: for real work it starts a session, or an [orchestrator](./orchestrators.md), in the right project. It belongs to no project, and there is one Ama. The sidebar doesn't list it, Needs You doesn't count it, and it sends no notifications. The frog shows a dot while Ama waits for you, and hops on its pond while Ama works.
 
 Ama manages Kero with the commands in [Managing Kero](./cli.md#managing-kero), and asks before what can't be undone, such as closing sessions that work or removing a worktree with changes.
 

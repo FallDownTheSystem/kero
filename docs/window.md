@@ -20,7 +20,7 @@ At its foot:
 - **Open Project**, **Go to Session** (the [command palette](./shortcuts.md#the-command-palette)), **Settings**, and **Menus** (⋯), which holds the menu bar's menus on Windows and Linux, which show no menu bar.
 - At the right, a count of the sessions that need you, those working, and those done that you haven't seen; click one to go to the next such session. While kerod can't be reached, the foot says **Connecting…** or **Can't reach kerod** instead ([Troubleshooting](./troubleshooting.md#restarting-kerod)).
 - A restart button once Kero updated and kerod still runs the old version: it restarts the background service, and your sessions with it, where they were.
-- The frog, which opens [Ama](./ama.md). It shows a dot while Ama waits for you; its menu has **Reset Window Position**.
+- The frog, which opens [Ama](./ama.md). It shows a dot while Ama waits for you, and hops while Ama works; its menu has **Reset Window Position**.
 
 ## Panes
 
