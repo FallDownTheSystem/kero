@@ -5,6 +5,11 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.10
+
+- Ama's frog hops on its pond while Ama works, with a ripple as it
+  lands; with Reduce Motion on, a still ripple shows instead.
+
 ## 2.1.36-fork.9
 
 Built on MyGo 0.11.1, MyGo's latest release, with the fork's MyGo
