@@ -329,6 +329,28 @@ func TestAgentPane(t *testing.T) {
 	check("under the app server a's Codex started", server.Process.Pid, "", "b", true)
 }
 
+// A hook of an agent that another agent runs is not its pane's agent's:
+// its session would replace the pane's, and the pane's own turn ends would
+// then be refused, which keeps messages for its prompt waiting.
+func TestRunsUnderAgent(t *testing.T) {
+	for _, c := range []struct {
+		what  string
+		above []string
+		want  bool
+	}{
+		{"the pane's agent, its hook in a shell", []string{"", "claude"}, false},
+		{"a shim and its program, of one agent", []string{"", "codex", "codex", ""}, false},
+		{"no agent Kero knows", []string{"", ""}, false},
+		{"Codex that Claude Code's command runs", []string{"", "codex", "", "", "claude"}, true},
+		{"Codex that Claude Code starts itself", []string{"codex", "claude"}, true},
+		{"Claude Code that Claude Code's command runs", []string{"", "claude", "", "claude"}, true},
+	} {
+		if got := runsUnderAgent(c.above); got != c.want {
+			t.Errorf("%s: %v, want %v", c.what, got, c.want)
+		}
+	}
+}
+
 // A prompt sent to be submitted gets Enter after its paste, and again
 // while the agent stays idle, as Claude Code takes an Enter too soon for
 // more of the paste; an agent that went to work gets no more.

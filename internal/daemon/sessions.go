@@ -173,7 +173,8 @@ func (d *Daemon) findPane(ref string) *pane {
 // when it started it, which names no pane to trust: then the pane is
 // the one that can only be the agent's, its only pane yet to tell a
 // session (or, of several, the only one in the agent's dir), else its
-// only pane; away tells it.
+// only pane; away tells it. An agent that another agent runs under the
+// pane's shell has no pane (runsUnderAgent).
 func (d *Daemon) agentPane(pid int, agent, dir string) (found *pane, away bool) {
 	d.mu.Lock()
 	panes := make([]*pane, 0, len(d.panes))
@@ -201,9 +202,18 @@ func (d *Daemon) agentPane(pid int, agent, dir string) (found *pane, away bool) 
 		}
 		p.mu.Unlock()
 	}
+	// The agents between the hook and the shell, from the hook's side. The
+	// hook's own process is left out: its arguments name its agent.
+	var above []string
 	for i := 0; i < 64 && pid > 1 && !sharedService(pid); i++ {
 		if p := byShell[pid]; p != nil {
+			if runsUnderAgent(above) {
+				return nil, false
+			}
 			return p, false
+		}
+		if i > 0 {
+			above = append(above, detectAgent(procName(pid), procArgs(pid)))
 		}
 		pid = procParent(pid)
 	}
@@ -218,6 +228,23 @@ func (d *Daemon) agentPane(pid int, agent, dir string) (found *pane, away bool) 
 		return running[0], true
 	}
 	return nil, true
+}
+
+// runsUnderAgent tells that a hook's agent runs under another agent, as a
+// Codex that Claude Code's command starts: above are the agents of the
+// processes from the hook up to its pane's shell, "" for one that is none.
+// Such a hook tells of no pane: the pane is the outer agent's, whose
+// session and turns the inner one's would be taken for. Processes of one
+// agent that start each other, as a shim and its program, are one agent.
+func runsUnderAgent(above []string) bool {
+	agents, last := 0, ""
+	for _, a := range above {
+		if a != "" && a != last {
+			agents++
+		}
+		last = a
+	}
+	return agents > 1
 }
 
 // sharedService tells a process of an agent's service that panes share:
