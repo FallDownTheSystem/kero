@@ -5,6 +5,16 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.11
+
+- A message for an agent no longer waits without end after that agent
+  ran another agent from one of its commands, as Claude Code running
+  Codex: the other agent's session replaced the pane's own, so Kero
+  never heard that the agent's turn ended. This held back a page's
+  `window.kero.send()`, **Send to Agent** and `kero message` while the
+  agent's background tasks ran. A pane also keeps the conversation of
+  its own agent to resume after a restart.
+
 ## 2.1.36-fork.10
 
 - Ama's frog hops on its pond while Ama works, with a ripple as it
