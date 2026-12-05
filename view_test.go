@@ -152,6 +152,110 @@ func TestSessionHoverClose(t *testing.T) {
 	}
 }
 
+// The sidebar's rows close what they show from their menus: an expanded
+// split session's agent, browser and file panes with Close Pane, asking
+// first for a busy agent as confirm-close says, and the session with Close
+// Session.
+func TestSidebarMenusClose(t *testing.T) {
+	a := testApp(t)
+	a.set.ConfirmClose = true
+	s := a.session("s1")
+	s.Name = "split work"
+	s.Panes = []proto.Pane{
+		{ID: "a", Shell: "fish", Dir: "/tmp", Process: "claude", Title: "agent pane", Status: proto.Working, Progress: -1},
+		{ID: "b", URL: "https://example.com/", Dir: "/tmp", Progress: -1},
+		{ID: "c", File: "/tmp/notes.md", Dir: "/tmp", Progress: -1},
+		{ID: "d", Shell: "zsh", Title: "spare shell", Dir: "/tmp", Progress: -1},
+	}
+	s.Layout, s.Focus = nil, "a"
+	for _, id := range []string{"b", "c", "d"} {
+		s.Layout = s.Layout.Split(s.Focus, id, "right", 0)
+	}
+	// Another session is shown, so that the split session's panes have no
+	// headers in the cards with the names their rows show.
+	a.st.Sessions = append(a.st.Sessions, proto.Session{
+		ID: "s2", Project: "p1", Name: "lone shell",
+		Panes: []proto.Pane{{ID: "e", Shell: "zsh", Dir: "/tmp", Progress: -1}},
+		Focus: "e",
+	})
+	a.selected = "s2"
+	a.prefs.Expanded = map[string]bool{"s1": true}
+	calls := make(chan string, 8)
+	cl, _ := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
+		switch method {
+		case "pane.close", "close":
+			var p struct{ ID string }
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, err
+			}
+			calls <- method + " " + p.ID
+			return nil, nil
+		}
+		return nil, errors.New("no " + method + " in a test")
+	})
+	a.local().conn, a.local().cl = connReady, cl
+	tt := ui.NewTester(a.view, 1100, 700)
+	tt.Frame()
+	// menu right-clicks the sidebar's row of name, and returns its menu.
+	menu := func(name string) []string {
+		t.Helper()
+		r, ok := tt.Find(name)
+		if !ok || r.X > a.prefs.SidebarWidth {
+			t.Fatalf("no sidebar row of %q at %v; texts %q", name, r, tt.Texts())
+		}
+		tt.RightClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.Frame()
+		return tt.Menu()
+	}
+	sent := func(want string) {
+		t.Helper()
+		select {
+		case got := <-calls:
+			if got != want {
+				t.Fatalf("kerod got %q, want %q", got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("kerod got no %q", want)
+		}
+	}
+	paneMenu := []string{locales.ActionZoomPane(), locales.PaneClose()}
+	closePane := func(name, id string, confirm bool) {
+		t.Helper()
+		if got := menu(name); !slices.Equal(got, paneMenu) {
+			t.Fatalf("%s's menu is %q, want %q", name, got, paneMenu)
+		}
+		if err := tt.ChooseMenuItem(locales.PaneClose()); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if confirm {
+			if a.confirm == nil || !a.confirm.open || a.session("s1").PaneByID(id) == nil {
+				t.Fatalf("closing %s did not ask first", name)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+		}
+		if a.session("s1").PaneByID(id) != nil {
+			t.Fatalf("%s's pane is still open", name)
+		}
+		sent("pane.close " + id)
+	}
+	closePane("agent pane", "a", true)
+	closePane("example.com", "b", false)
+	closePane("notes.md", "c", false)
+	if got := menu("split work"); len(got) == 0 || got[len(got)-1] != locales.ActionCloseSession() {
+		t.Fatalf("the session's menu is %q, want it to end in Close Session", got)
+	}
+	if err := tt.ChooseMenuItem(locales.ActionCloseSession()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.session("s1") != nil || len(a.st.Sessions) != 1 {
+		t.Fatalf("the session is still open: %v", a.st.Sessions)
+	}
+	sent("close s1")
+}
+
 func testDropApp(t *testing.T) *App {
 	t.Helper()
 	a := testApp(t)
