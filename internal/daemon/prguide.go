@@ -91,21 +91,20 @@ func agentGuide(pane, sid string) *proto.PRGuide {
 }
 
 // guideTargetOf returns the pull request p names: Number of Remote's
-// repository of Pane's; with no Number, the one whose guide Pane's agent
-// writes, else the one whose draft review it writes.
+// repository of Dir's, else of Pane's; with no Number, the one whose
+// guide Pane's agent writes, else the one whose draft review it writes.
 func (d *Daemon) guideTargetOf(ctx context.Context, p proto.PRGuideParams) (reviewTarget, error) {
-	rp := proto.PRReviewParams{Pane: p.Pane, Remote: p.Remote, Number: p.Number}
-	if rp.Number <= 0 {
+	if p.Number <= 0 && p.Pane != "" {
 		pane := p.Pane
 		if pn := d.findPane(p.Pane); pn != nil {
 			pane = pn.info.ID
 		}
 		sid, _ := d.paneSession(p.Pane)
 		if g := agentGuide(pane, sid); g != nil {
-			rp.Remote, rp.Number = g.Remote, g.Number
+			return d.reviewTargetIn(ctx, p.Dir, p.Pane, g.Repo, g.Remote, g.Number)
 		}
 	}
-	return d.reviewTargetOf(ctx, rp)
+	return d.reviewTargetOf(ctx, proto.PRReviewParams{Pane: p.Pane, Dir: p.Dir, Remote: p.Remote, Number: p.Number})
 }
 
 // prGuide acts on a pull request's guide, as p.Op says. A stop or a

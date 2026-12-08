@@ -76,7 +76,7 @@ func prActionCommand(c *client.Client, args []string) error {
 	if sub == "checkout" {
 		return prCheckoutCommand(c, t, f, remote, number)
 	}
-	p := proto.PRActionParams{Pane: pane, Remote: remote, Number: number, Op: prActionCommands[sub], Head: f.vals["head"]}
+	p := proto.PRActionParams{Pane: pane, Dir: callerDir(), Remote: remote, Number: number, Op: prActionCommands[sub], Head: f.vals["head"]}
 	switch sub {
 	case "merge":
 		for _, m := range []string{"merge", "squash", "rebase"} {

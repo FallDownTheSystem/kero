@@ -348,7 +348,7 @@ func (a *App) guideLines(c *ui.Context, pal *palette, s *proto.Session, g *prPag
 		return
 	case g.guide.full[sp.ID]:
 		ui.Column(c.Key("full-" + itoa(sp.ID))).AlignItems(ui.Stretch).Children(func() {
-			a.prFileNotes(c, pal, g, sp.Path)
+			a.prFileNotes(c, pal, g, sf)
 			a.fileDiff(c, pal, s, sf, width)
 		})
 		return

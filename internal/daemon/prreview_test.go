@@ -247,3 +247,60 @@ func revParse(t *testing.T, dir, rev string) string {
 	}
 	return strings.TrimSpace(string(out))
 }
+
+// kero pr runs git in the caller's folder, which a pane need not track: a
+// subfolder of the repository, or a shell the pane's directory is not a
+// repository's; with no --pr, an agent that went to another repository
+// still reaches its own draft, by the pane's repository; with no
+// repository at all, the error names the folders tried, not git's words.
+func TestPRReviewCallerDir(t *testing.T) {
+	t.Setenv("KERO_HOME", t.TempDir())
+	d := testDaemon(t)
+	web := gitRepo(t)
+	runGit(t, web, "remote", "add", "origin", "git@github.com:Acme/web.git")
+	os.Mkdir(filepath.Join(web, "sub"), 0o755)
+	api := gitRepo(t)
+	runGit(t, api, "remote", "add", "origin", "git@github.com:Acme/api.git")
+	nowhere, _ := filepath.EvalSymlinks(t.TempDir())
+	clone := gitRepo(t)
+	runGit(t, clone, "remote", "add", "fork", "git@github.com:Ann/api.git")
+
+	shell, err := d.create(proto.CreateParams{Dir: nowhere})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.removeSession(shell.ID)
+	agent, err := d.create(proto.CreateParams{Dir: web})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.removeSession(agent.ID)
+	if err := saveReview(&proto.PRReviewDraft{Repo: "Acme/web", Remote: "origin", Number: 5, Agent: agent.Panes[0].ID, Comments: []proto.PRDraftComment{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveReview(&proto.PRReviewDraft{Repo: "Acme/api", Remote: "origin", Number: 5, Comments: []proto.PRDraftComment{}}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		name string
+		p    proto.PRReviewParams
+		repo string
+	}{
+		{"--pr in a subfolder, the pane in no repository", proto.PRReviewParams{Pane: shell.ID, Dir: filepath.Join(web, "sub"), Number: 5}, "Acme/web"},
+		{"--pr in no pane", proto.PRReviewParams{Dir: web, Number: 5}, "Acme/web"},
+		{"--pr in another repository than the pane's", proto.PRReviewParams{Pane: agent.ID, Dir: api, Number: 5}, "Acme/api"},
+		{"the agent's draft from another repository", proto.PRReviewParams{Pane: agent.Panes[0].ID, Dir: api}, "Acme/web"},
+		{"--remote the caller's clone has not", proto.PRReviewParams{Pane: agent.ID, Dir: clone, Remote: "origin", Number: 5}, "Acme/web"},
+	} {
+		c.p.Op = "get"
+		dr, err := d.prReview(c.p)
+		if err != nil || dr == nil || dr.Repo != c.repo {
+			t.Errorf("%s: %+v, %v; want %s's draft", c.name, dr, err, c.repo)
+		}
+	}
+	_, err = d.prReview(proto.PRReviewParams{Op: "get", Pane: shell.ID, Dir: nowhere, Number: 5})
+	if err == nil || !strings.Contains(err.Error(), "no git repository") || !strings.Contains(err.Error(), filepath.Base(nowhere)) || strings.Contains(err.Error(), "rev-parse") {
+		t.Errorf("in no repository: %v", err)
+	}
+}

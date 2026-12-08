@@ -704,12 +704,15 @@ const (
 // pane; else they are no file on disk.
 func (a *App) prPageFiles(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, g *prPage, width float32) {
 	v := g.res
-	if v.FetchError != "" {
-		a.sideMessage(c, pal, locales.PrsCantFetch(), v.FetchError)
-		return
-	}
-	if len(v.Files) == 0 {
-		a.sideMessage(c, pal, locales.PrsNoFiles(), "")
+	if v.FetchError != "" || len(v.Files) == 0 {
+		ui.Column(c.Key("no-files")).Grow(1).Padding(0, 6, 0, 0).AlignItems(ui.Stretch).Children(func() {
+			a.prGoneComments(c, pal, g)
+			if v.FetchError != "" {
+				a.sideMessage(c, pal, locales.PrsCantFetch(), v.FetchError)
+			} else {
+				a.sideMessage(c, pal, locales.PrsNoFiles(), "")
+			}
+		})
 		return
 	}
 	asking := 0
@@ -726,12 +729,13 @@ func (a *App) prPageFiles(c *ui.Context, pal *palette, s *proto.Session, pane *p
 				ui.Text(c, locales.PrsCheckedOut(a.hostOf(pane.ID).shortDir(v.Checkout))).FontSize(11.5).TextColor(pal.textFaint).
 					SingleLine().Ellipsis("…").Padding(0, 6, 6, 12)
 			}
+			a.prGoneComments(c, pal, g)
 			for _, fl := range v.Files {
 				key := prFileKey(v, fl.Path)
 				col := ui.Column(c.Key(key)).AlignItems(ui.Stretch).Padding(0, 0, 2, 0)
 				col.Children(func() {
 					a.fileHeader(c, pal, key, pane.ID, v.Checkout, fl, flatList, stickyH, nil, func() {
-						if n := prThreadCount(v, fl.Path); n > 0 {
+						if n := prThreadCount(v, fl.Path) + prDraftCount(g.rv, fl.Path); n > 0 {
 							ui.Row(c).Gap(3).AlignItems(ui.Center).Shrink(0).Children(func() {
 								ui.Icon(c, commentIcon).Size(11, 11).TextColor(pal.textFaint)
 								ui.Text(c, itoa(n)).FontSize(11.5).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine()
@@ -743,12 +747,12 @@ func (a *App) prPageFiles(c *ui.Context, pal *palette, s *proto.Session, pane *p
 					if a.fileCollapsed(key, fl) {
 						return
 					}
-					a.prFileNotes(c, pal, g, fl.Path)
 					sf := g.files[fl.Path]
 					if sf == nil {
 						sf = &sideFile{pane: pane.ID, base: baseRev, f: fl, pr: g}
 						g.files[fl.Path] = sf
 					}
+					a.prFileNotes(c, pal, g, sf)
 					if !sf.busy && sf.d == nil && !sf.text.Binary && !sf.text.Large && sf.err == "" && asking < 4 {
 						asking++
 						a.fetchFile(sf, "")
@@ -763,6 +767,35 @@ func (a *App) prPageFiles(c *ui.Context, pal *palette, s *proto.Session, pane *p
 			}
 		})
 	})
+}
+
+// prGoneComments are the draft review's comments on files the pull
+// request doesn't change, as its head moved, or as its files didn't come:
+// never nowhere.
+func (a *App) prGoneComments(c *ui.Context, pal *palette, g *prPage) {
+	changed := func(path string) bool {
+		return slices.ContainsFunc(g.res.Files, func(f proto.GitFile) bool { return f.Path == path })
+	}
+	for _, cm := range g.rv.comments {
+		if cm != g.rv.edits && !changed(cm.path) {
+			ui.Column(c.Key("gone-" + itoa(cm.id))).AlignItems(ui.Stretch).Children(func() { a.commentCard(c, pal, g.rv, cm) })
+		}
+	}
+	if dr := g.rv.draft; dr != nil && !changed(dr.path) {
+		ui.Column(c.Key("gone-draft")).Height(draftH).AlignItems(ui.Stretch).Children(func() { a.commentDraft(c, pal, g.rv) })
+	}
+}
+
+// prDraftCount is how many of the draft review's comments are on a file,
+// which shows them however folded.
+func prDraftCount(rv *review, path string) int {
+	n := 0
+	for _, cm := range rv.comments {
+		if cm.path == path {
+			n++
+		}
+	}
+	return n
 }
 
 // prThreadCount is how many threads of comments a file's diff shows.
@@ -876,17 +909,14 @@ func (a *App) prNotes(c *ui.Context, pal *palette, sf *sideFile, width float32) 
 		if t.outdated || t.file {
 			continue
 		}
-		buf := d.New
-		if t.side == editor.DiffOld {
-			buf = d.Old
-		}
-		if t.line < 0 || t.line >= buf.LineCount() {
+		line, ok := sf.diffLine(t.side, t.line)
+		if !ok {
 			continue
 		}
 		h := threadHeight(c, sf.pr, t, textW)
 		key := t.comments[0].ID
 		byKey[key] = t
-		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: t.side, Line: t.line, Height: h, Key: key})
+		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: t.side, Line: line, Height: h, Key: key})
 	}
 	// The draft review's comments, and the user's to add from the gutter.
 	d.OnGutterButton = func(line editor.DiffLineRange) {
@@ -906,9 +936,10 @@ func (a *App) prNotes(c *ui.Context, pal *palette, sf *sideFile, width float32) 
 }
 
 // prFileNotes are the comments on a file, above its diff: the threads
-// posted on it, the draft review's, and the one being written.
-func (a *App) prFileNotes(c *ui.Context, pal *palette, g *prPage, path string) {
-	rv := g.rv
+// posted on it, the draft review's, and the one being written; and the
+// draft review's on lines its diff, sf, has none to show them under.
+func (a *App) prFileNotes(c *ui.Context, pal *palette, g *prPage, sf *sideFile) {
+	rv, path := g.rv, sf.f.Path
 	var threads []*prThread
 	for _, t := range prThreads(g.res, path) {
 		if t.file {
@@ -917,11 +948,11 @@ func (a *App) prFileNotes(c *ui.Context, pal *palette, g *prPage, path string) {
 	}
 	var drafts []*reviewComment
 	for _, cm := range rv.comments {
-		if cm.file && cm.path == path && cm != rv.edits {
+		if cm.path == path && cm != rv.edits && (cm.file || offDiff(sf, cm, true)) {
 			drafts = append(drafts, cm)
 		}
 	}
-	writing := rv.draft != nil && rv.draft.file && rv.draft.path == path
+	writing := rv.draft != nil && rv.draft.path == path && (rv.draft.file || offDiff(sf, rv.draft, rv.edits != nil))
 	if len(threads) == 0 && len(drafts) == 0 && !writing {
 		return
 	}

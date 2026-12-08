@@ -27,7 +27,7 @@ func (d *Daemon) prAction(p proto.PRActionParams) (proto.PRActionResult, error) 
 	if p.Number <= 0 {
 		return res, errors.New("which pull request? give its number")
 	}
-	t, err := d.reviewTargetOf(ctx, proto.PRReviewParams{Pane: p.Pane, Remote: p.Remote, Number: p.Number})
+	t, err := d.reviewTargetOf(ctx, proto.PRReviewParams{Pane: p.Pane, Dir: p.Dir, Remote: p.Remote, Number: p.Number})
 	if err != nil {
 		return res, err
 	}

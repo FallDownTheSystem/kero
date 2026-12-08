@@ -121,6 +121,143 @@ func (a *App) reviewFor(sf *sideFile, make bool) *review {
 // file.
 func diffID(sf *sideFile) string { return sf.base + "|" + sf.f.Path }
 
+// patchHunk is a hunk of the patch a diff shows (sideFile.patch), whose
+// texts are the hunks' lines alone: where its lines start in the old and
+// new texts and in the files, from 0, and how many it has of each.
+type patchHunk struct{ oldText, newText, oldFile, newFile, oldN, newN int }
+
+func patchHunks(p editor.FilePatch) []patchHunk {
+	var hs []patchHunk
+	oldLine, newLine := 0, 0
+	for _, h := range p.Hunks {
+		ph := patchHunk{oldText: oldLine, newText: newLine, oldFile: max(0, h.OldStart-1), newFile: max(0, h.NewStart-1)}
+		// As SetPatch makes the texts of them.
+		for _, l := range h.Lines {
+			if l == "" || l[0] == '\\' {
+				continue
+			}
+			if l[0] != '+' {
+				ph.oldN++
+			}
+			if l[0] != '-' {
+				ph.newN++
+			}
+		}
+		oldLine, newLine = oldLine+ph.oldN, newLine+ph.newN
+		hs = append(hs, ph)
+	}
+	return hs
+}
+
+// side is where the hunk's lines of a side are: in the text, in the file,
+// and how many.
+func (h patchHunk) side(side editor.DiffSide) (text, file, n int) {
+	if side == editor.DiffOld {
+		return h.oldText, h.oldFile, h.oldN
+	}
+	return h.newText, h.newFile, h.newN
+}
+
+// diffLine returns the line of a side of the diff's text that the file's
+// line, from 0, is: the same line, but in a patch; false when the diff
+// shows no such line.
+func (sf *sideFile) diffLine(side editor.DiffSide, line int) (int, bool) {
+	if sf.d == nil {
+		return 0, false
+	}
+	buf := sf.d.New
+	if side == editor.DiffOld {
+		buf = sf.d.Old
+	}
+	if sf.patch {
+		in := false
+		for _, h := range sf.hunks {
+			if text, file, n := h.side(side); file <= line && line < file+n {
+				line, in = text+line-file, true
+				break
+			}
+		}
+		if !in {
+			return 0, false
+		}
+	}
+	return line, buf != nil && line >= 0 && line < buf.LineCount()
+}
+
+// commentLine returns the line of the diff's text a comment shows under,
+// false for none. A pull request's saved draft comment, which shows above
+// the diff instead (offDiff), takes none that may be collapsed: a diff of
+// the texts collapses unchanged lines away from its changes, which then
+// show nothing under them, and git's changes, which a comment is checked
+// against, may not be quite the diff's. Lines the user expanded are not
+// told, so such a comment stays above the diff.
+func commentLine(sf *sideFile, cm *reviewComment, saved bool) (int, bool) {
+	line, ok := sf.diffLine(cm.side, cm.end)
+	if !ok || !saved || sf.pr == nil || sf.patch {
+		return line, ok
+	}
+	d := sf.d
+	return line, d.ExpandUnchanged || d.Comparing() || nearChange(d.Hunks(), cm.side, line, d.ContextLines)
+}
+
+// nearChange tells that a line of a side of a diff shows, not collapsed:
+// it is within the lines of context, as DiffState.ContextLines has them,
+// of a change; with none, nothing collapses. Lines the user expanded are
+// not told.
+func nearChange(hunks []editor.DiffHunk, side editor.DiffSide, line, context int) bool {
+	if len(hunks) == 0 {
+		return true
+	}
+	switch {
+	case context < 0:
+		context = 0
+	case context == 0:
+		context = 3
+	}
+	for _, h := range hunks {
+		start, end := h.NewStart, h.NewEnd
+		if side == editor.DiffOld {
+			start, end = h.OldStart, h.OldEnd
+		}
+		if start-context <= line && line < end+context {
+			return true
+		}
+	}
+	return false
+}
+
+// fileLine returns the file's line, from 0, that a line of a side of the
+// diff's text is.
+func (sf *sideFile) fileLine(side editor.DiffSide, line int) int {
+	if !sf.patch {
+		return line
+	}
+	// The last hunk it is at or past, one with lines of the side.
+	for i := len(sf.hunks) - 1; i >= 0; i-- {
+		if text, file, n := sf.hunks[i].side(side); n > 0 && text <= line {
+			return file + line - text
+		}
+	}
+	return line
+}
+
+// offDiff tells a comment on lines of a pull request's file that its diff
+// has no line to show it under (commentLine, saved as it takes it): a
+// draft review's comment then shows above the diff, as a file's do, never
+// nowhere. Not while the diff comes.
+func offDiff(sf *sideFile, cm *reviewComment, saved bool) bool {
+	switch {
+	case cm.file:
+		return false
+	case sf == nil:
+		return true
+	case sf.d == nil:
+		return sf.err != "" || sf.text.Binary || sf.text.Large
+	}
+	_, ok := commentLine(sf, cm, saved)
+	return !ok
+}
+
 // startComment opens a draft on lines of a diff's side, from start to end,
 // from 0.
 func (a *App) startComment(sf *sideFile, side editor.DiffSide, start, end int) {
@@ -138,6 +275,8 @@ func (a *App) startComment(sf *sideFile, side editor.DiffSide, start, end int) {
 	for l := start; l <= end; l++ {
 		code = append(code, buf.Line(l))
 	}
+	// A comment is on the file's lines, which a patch's are not.
+	start, end = sf.fileLine(side, start), sf.fileLine(side, end)
 	rv.last++
 	rv.draft = &reviewComment{id: rv.last, path: sf.f.Path, diff: diffID(sf), side: side, start: start, end: end, code: strings.Join(code, "\n"), focus: true}
 	rv.edits = nil
@@ -247,11 +386,18 @@ func (a *App) commentNotes(c *ui.Context, pal *palette, sf *sideFile, rv *review
 		if cm.diff != id || cm == rv.edits || cm.file {
 			continue
 		}
+		line, ok := commentLine(sf, cm, true)
+		if !ok {
+			continue
+		}
 		_, h := c.MeasureText(textW, ui.Span{Text: cm.text, Size: 13})
-		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: cm.side, Line: cm.end, Height: float32(commentChrome) + h, Key: cm.id})
+		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: cm.side, Line: line, Height: float32(commentChrome) + h, Key: cm.id})
 	}
 	if dr := rv.draft; dr != nil && dr.diff == id && !dr.file {
-		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: dr.side, Line: dr.end, Height: draftH, Key: dr.id})
+		// One from the gutter goes under the line clicked.
+		if line, ok := commentLine(sf, dr, rv.edits != nil); ok {
+			d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: dr.side, Line: line, Height: draftH, Key: dr.id})
+		}
 	}
 	return func(c *ui.Context, an editor.DiffAnnotation) bool {
 		if dr := rv.draft; dr != nil && an.Key == dr.id {

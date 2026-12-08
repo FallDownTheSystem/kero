@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -157,21 +158,14 @@ type reviewTarget struct {
 }
 
 // reviewTargetOf returns the pull request p names: Number of Remote's
-// repository of Pane's; with no Number, the one whose draft Pane's agent
-// writes.
+// repository of Dir's, else of Pane's; with no Number, the one whose
+// draft Pane's agent writes.
 func (d *Daemon) reviewTargetOf(ctx context.Context, p proto.PRReviewParams) (reviewTarget, error) {
-	var t reviewTarget
-	r, _, _, err := d.paneRepo(ctx, p.Pane)
-	if err != nil {
-		return t, err
-	}
-	t.r = r
-	repos, byName, err := gitHubRepos(ctx, r)
-	if err != nil {
-		return t, err
-	}
-	remote, number := p.Remote, p.Number
+	remote, number, slug := p.Remote, p.Number, ""
 	if number <= 0 {
+		if p.Pane == "" {
+			return reviewTarget{}, errors.New("which pull request? name it with --pr <number>")
+		}
 		pane := p.Pane
 		if pn := d.findPane(p.Pane); pn != nil {
 			pane = pn.info.ID
@@ -179,19 +173,75 @@ func (d *Daemon) reviewTargetOf(ctx context.Context, p proto.PRReviewParams) (re
 		sid, ref := d.paneSession(p.Pane)
 		dr, err := agentReview(pane, sid, ref)
 		if err != nil {
-			return t, err
+			return reviewTarget{}, err
 		}
 		if dr == nil {
-			return t, errors.New("no review of a pull request is started in this pane: name the pull request with --pr <number>")
+			return reviewTarget{}, errors.New("no review of a pull request is started in this pane: name the pull request with --pr <number>")
 		}
-		remote, number = dr.Remote, dr.Number
+		remote, number, slug = dr.Remote, dr.Number, dr.Repo
 	}
-	if t.remote, err = pickRemote(ctx, r, byName, repos, remote); err != nil {
-		return t, err
+	return d.reviewTargetIn(ctx, p.Dir, p.Pane, slug, remote, number)
+}
+
+// reviewTargetIn returns pull request number of remote's repository: of
+// the caller's folder, dir, else of pane's. With slug, the repository the
+// pull request is known to be of, as a draft has it, it is the first of
+// them with a remote on it, whatever the remote's name there: an agent
+// that went to another repository's folder still writes its own draft.
+func (d *Daemon) reviewTargetIn(ctx context.Context, dir, pane, slug, remote string, number int) (reviewTarget, error) {
+	var tried []string
+	var repos []git.Repo
+	if dir != "" {
+		if dir, err := d.cleanDir(dir); err == nil {
+			tried = append(tried, proto.ShortDir(dir))
+			if r, err := git.Open(ctx, dir); err == nil {
+				repos = append(repos, r)
+			}
+		}
 	}
-	t.repo, t.number = byName[t.remote], number
-	t.slug = t.repo.Slug()
-	return t, nil
+	if pane != "" {
+		r, _, at, err := d.paneRepo(ctx, pane)
+		switch {
+		case err == nil:
+			repos = append(repos, r)
+		case at != "":
+			tried = append(tried, proto.ShortDir(at))
+		}
+	}
+	if len(repos) == 0 {
+		if len(tried) == 0 {
+			return reviewTarget{}, errors.New("no repository: run kero pr in the pull request's repository, or a worktree of it")
+		}
+		return reviewTarget{}, fmt.Errorf("%s is in no git repository: run kero pr in the pull request's repository, or a worktree of it", strings.Join(tried, " nor "))
+	}
+	var firstErr error
+	for _, r := range repos {
+		list, byName, err := gitHubRepos(ctx, r)
+		if err != nil {
+			firstErr = cmp.Or(firstErr, fmt.Errorf("%s: %w", proto.ShortDir(r.Root), err))
+			continue
+		}
+		asked := remote
+		if slug != "" {
+			i := slices.IndexFunc(list, func(g proto.GitHubRepo) bool { return strings.EqualFold(g.Slug, slug) })
+			if i < 0 {
+				firstErr = cmp.Or(firstErr, fmt.Errorf("%s has no remote of %s, whose pull request #%d is reviewed here", proto.ShortDir(r.Root), slug, number))
+				continue
+			}
+			if g, ok := byName[remote]; !ok || !strings.EqualFold(g.Slug(), slug) {
+				asked = list[i].Remote
+			}
+		}
+		t := reviewTarget{r: r, number: number}
+		if t.remote, err = pickRemote(ctx, r, byName, list, asked); err != nil {
+			firstErr = cmp.Or(firstErr, fmt.Errorf("%s: %w", proto.ShortDir(r.Root), err))
+			continue
+		}
+		t.repo = byName[t.remote]
+		t.slug = t.repo.Slug()
+		return t, nil
+	}
+	return reviewTarget{}, firstErr
 }
 
 // prReview acts on a pull request's draft review, as p.Op says.

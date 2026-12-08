@@ -38,11 +38,13 @@ func prCommand(c *client.Client, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The repository is the caller's folder's, else the pane's; the pane,
+	// too, finds the draft its agent writes when --pr names none.
 	pane := current()
-	if pane == "" {
-		return usageErr("kero pr runs in a pane of Kero")
+	if pane == "" && f.vals["pr"] == "" {
+		return usageErr("kero pr %s: name the pull request with --pr <number>, outside a pane of Kero", sub)
 	}
-	p := proto.PRReviewParams{Pane: pane, Remote: f.vals["remote"]}
+	p := proto.PRReviewParams{Pane: pane, Dir: callerDir(), Remote: f.vals["remote"]}
 	if v := f.vals["pr"]; v != "" {
 		n, err := strconv.Atoi(strings.TrimPrefix(v, "#"))
 		if err != nil || n <= 0 {

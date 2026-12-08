@@ -27,10 +27,10 @@ func guideCommand(c *client.Client, args []string) error {
 		return err
 	}
 	pane := current()
-	if pane == "" {
-		return usageErr("kero pr guide runs in a pane of Kero")
+	if pane == "" && f.vals["pr"] == "" {
+		return usageErr("kero pr guide %s: name the pull request with --pr <number>, outside a pane of Kero", sub)
 	}
-	p := proto.PRGuideParams{Pane: pane, Remote: f.vals["remote"]}
+	p := proto.PRGuideParams{Pane: pane, Dir: callerDir(), Remote: f.vals["remote"]}
 	if v := f.vals["pr"]; v != "" {
 		n, err := strconv.Atoi(strings.TrimPrefix(v, "#"))
 		if err != nil || n <= 0 {

@@ -261,7 +261,9 @@ Usage:
   kero pr show [--json]         the draft review: summary and comments;
                                 the user posts it from Kero
       --pr <number>               the pull request, when the review wasn't
-                                  started in this pane from Kero
+                                  started in this pane from Kero: of the
+                                  repository of the folder kero runs in,
+                                  else of the pane's; no pane needed
       --remote <name>             its repository's remote
   kero pr guide stop <path>[:<line>[-<end>]] --title <title> [note…|-]
                                 add a stop to the pull request's review
@@ -1530,6 +1532,16 @@ func amaToken() string {
 		return ""
 	}
 	return os.Getenv("KERO_AMA")
+}
+
+// callerDir is the folder kero runs in, which names the repository of
+// commands that act on one, "" on another host.
+func callerDir() string {
+	if onHost != "" {
+		return ""
+	}
+	dir, _ := os.Getwd()
+	return dir
 }
 
 // current is the pane a command runs in, inside kero.

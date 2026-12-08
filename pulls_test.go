@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"kero/internal/commitmsg"
 	"kero/internal/github"
@@ -1277,4 +1278,166 @@ func TestPRResolveThread(t *testing.T) {
 	}
 	<-calls
 	frameUntil(t, tt, "resolved again", func() bool { return g.res.LineComments[0].Resolved })
+}
+
+// No draft comment is lost on the Files tab: one on a file too large to
+// show whole sits under its line of the patch shown, on either side; one
+// on lines the diff has no line for (past the patch's hunks, or collapsed
+// away from a change) shows above the file's diff; one on a file the pull
+// request no longer changes shows atop the files; and a folded file counts
+// its drafts. The gutter's comment on a patch is on the file's lines.
+func TestPRCommentsOffDiff(t *testing.T) {
+	a := testApp(t)
+	gitDemo(a)
+	noBrowser(t)
+	view := proto.PRView{PullRequest: demoPulls().PRs[0], Repo: demoPulls().Repos[0], State: "OPEN", HeadOID: "h1", MergeBase: "mb", Viewer: "me",
+		Files: []proto.GitFile{
+			{Path: "Reader.cs", Status: "modified", Added: 1, Removed: 1, From: "mb", To: "h1"},
+			{Path: "Translations.json", Status: "modified", Added: 5, Removed: 1, From: "mb", To: "h1"},
+		}}
+	// Two hunks, the second at the file's line 21416, which a patch's
+	// texts have from their fourth line (new) and third (old).
+	patch := "diff --git a/Translations.json b/Translations.json\n--- a/Translations.json\n+++ b/Translations.json\n" +
+		"@@ -10,2 +10,3 @@\n x\n+y\n z\n" +
+		"@@ -21416,6 +21417,9 @@\n a\n b\n c\n-d\n+D1\n+D2\n+D3\n+D4\n e\n f\n"
+	var lines []string
+	for i := range 12 {
+		lines = append(lines, "line "+itoa(i))
+	}
+	old := strings.Join(lines, "\n") + "\n"
+	lines[1] = "changed"
+	nw := strings.Join(lines, "\n") + "\n"
+	edits := make(chan proto.PRDraftComment, 4)
+	draft := proto.PRReviewDraft{Repo: "me/demo", Remote: "origin", Number: 7, Head: "h1", MergeBase: "mb", Comments: []proto.PRDraftComment{
+		{ID: 1, Path: "Reader.cs", Side: "RIGHT", Line: 3, Body: "On the reader.", By: "agent"},
+		{ID: 2, Path: "Translations.json", Side: "RIGHT", Start: 21420, Line: 21425, Body: "Missing translations.", By: "agent"},
+		{ID: 3, Path: "Translations.json", Side: "LEFT", Line: 21419, Body: "Was d.", By: "agent"},
+		{ID: 4, Path: "Translations.json", Side: "RIGHT", Line: 30000, Body: "Past the hunks.", By: "agent"},
+		{ID: 5, Path: "Reader.cs", Side: "RIGHT", Line: 12, Body: "Far from the change.", By: "agent"},
+		{ID: 6, Path: "gone.txt", Side: "RIGHT", Line: 5, Body: "On a file gone.", By: "agent"},
+	}}
+	pullsCalls(t, a, func(method string, raw json.RawMessage) (any, error) {
+		switch method {
+		case "pr.view":
+			return view, nil
+		case "git.file":
+			var p proto.GitParams
+			json.Unmarshal(raw, &p)
+			if p.Path == "Translations.json" {
+				return proto.GitText{Large: true, Patch: patch, Hash: "t"}, nil
+			}
+			return proto.GitText{Old: old, New: nw, Hash: "r"}, nil
+		case "pr.review":
+			var p proto.PRReviewParams
+			json.Unmarshal(raw, &p)
+			if p.Op == "comment" {
+				edits <- p.Comment
+			}
+			return draft, nil
+		}
+		return nil, nil
+	})
+	a.prefs.Side = sideReview
+	tt := ui.NewTester(a.view, 1280, 2400)
+	frameUntil(t, tt, "list", func() bool { return tt.HasText("Fix the parser") })
+	if err := tt.Click("Fix the parser"); err != nil {
+		t.Fatal(err)
+	}
+	g := a.side.pulls.page
+	frameUntil(t, tt, "the draft", func() bool { return g.res != nil && g.review.draft != nil })
+	g.tab = prFiles
+	tt.Frame()
+	// Folded, the files count their drafts, and the one gone shows.
+	if !tt.HasText("On a file gone.") || !tt.HasText("gone.txt:5") || !tt.HasText("3") || !tt.HasText("2") {
+		t.Errorf("folded; texts %q", tt.Texts())
+	}
+	a.side.changes.collapsed = map[string]bool{}
+	for _, f := range view.Files {
+		a.side.changes.collapsed[prFileKey(&view, f.Path)] = false
+	}
+	frameUntil(t, tt, "the diffs", func() bool {
+		r, tr := g.files["Reader.cs"], g.files["Translations.json"]
+		return r != nil && r.d != nil && tr != nil && tr.d != nil
+	})
+	tt.Frame()
+	tt.Frame()
+	shot(t, tt, "pr-comments-off-diff")
+	for _, cm := range draft.Comments {
+		if !tt.HasText(cm.Body) {
+			t.Errorf("comment %d not shown; texts %q", cm.ID, tt.Texts())
+		}
+	}
+	at := func(sf *sideFile) map[int]editor.DiffAnnotation {
+		m := map[int]editor.DiffAnnotation{}
+		for _, an := range sf.d.Annotations {
+			if id, ok := an.Key.(int); ok {
+				m[id] = an
+			}
+		}
+		return m
+	}
+	reader, tr := at(g.files["Reader.cs"]), at(g.files["Translations.json"])
+	want := map[int]editor.DiffAnnotation{
+		2: {Side: editor.DiffNew, Line: 3 + 8},
+		3: {Side: editor.DiffOld, Line: 2 + 3},
+	}
+	for id, w := range want {
+		if got, ok := tr[id]; !ok || got.Side != w.Side || got.Line != w.Line {
+			t.Errorf("comment %d under %+v, want side %d line %d", id, got, w.Side, w.Line)
+		}
+	}
+	if _, ok := tr[4]; ok {
+		t.Errorf("past the hunks, under a line: %+v", tr[4])
+	}
+	if got, ok := reader[1]; !ok || got.Line != 2 {
+		t.Errorf("on the reader under %+v", got)
+	}
+	if _, ok := reader[5]; ok {
+		t.Errorf("on a collapsed line, under it: %+v", reader[5])
+	}
+	// Above its diff: the comment on a collapsed line is above the one
+	// under its line.
+	far, _ := tt.Find("Far from the change.")
+	near, _ := tt.Find("On the reader.")
+	if far.Y >= near.Y {
+		t.Errorf("far %v, near %v", far, near)
+	}
+	// Those off the diff edit where they show, as Edit does.
+	for _, id := range []int{4, 6} {
+		i := slices.IndexFunc(g.rv.comments, func(cm *reviewComment) bool { return cm.id == id })
+		cm := g.rv.comments[i]
+		d := *cm
+		d.focus = true
+		g.rv.draft, g.rv.edits = &d, cm
+		tt.Frame()
+		tt.Type(" More.")
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyEnter)
+		select {
+		case e := <-edits:
+			if e.ID != id || !strings.HasSuffix(e.Body, " More.") {
+				t.Errorf("comment %d edited as %+v", id, e)
+			}
+		case <-time.After(3 * time.Second):
+			t.Errorf("comment %d: no edit kept; texts %q", id, tt.Texts())
+		}
+		tt.Frame()
+	}
+	// The gutter's lines of the patch's text are the file's.
+	a.startComment(g.files["Translations.json"], editor.DiffNew, 3, 4)
+	if dr := g.rv.draft; dr == nil || dr.start != 21416 || dr.end != 21417 {
+		t.Errorf("the gutter's comment %+v", dr)
+	}
+	// With no files, as they couldn't be fetched, the drafts still show.
+	g.rv.draft = nil
+	g.res.FetchError, g.res.Files = "gh: rate limited", nil
+	tt.Frame()
+	for _, cm := range draft.Comments {
+		if !tt.HasText(cm.Body) && !tt.HasText(cm.Body+" More.") {
+			t.Errorf("no files: comment %d not shown; texts %q", cm.ID, tt.Texts())
+		}
+	}
+	if !tt.HasText("gh: rate limited") {
+		t.Errorf("no fetch error; texts %q", tt.Texts())
+	}
 }

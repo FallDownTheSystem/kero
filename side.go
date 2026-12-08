@@ -169,6 +169,7 @@ type sideFile struct {
 	f          proto.GitFile     // the file as listed when its text was asked for
 	d          *editor.DiffState // nil until its text comes, or for a binary file
 	patch      bool              // d shows a patch: a file too large to show whole
+	hunks      []patchHunk       // of the patch d shows, which place its lines in the file
 	hash       string            // the new side's, the file's on disk for the working tree, as d shows it
 	index      string            // the index's, when a side is
 	text       proto.GitText     // what came of it last, but its text
@@ -1804,9 +1805,10 @@ func (a *App) showText(sf *sideFile, t proto.GitText) {
 	case t.Binary || t.Large && t.Patch == "":
 		sf.d, sf.patch = nil, false
 	case t.Large:
-		sf.d, sf.patch = &editor.DiffState{}, true
+		sf.d, sf.patch, sf.hunks = &editor.DiffState{}, true, nil
 		if files, err := editor.ParsePatch(t.Patch); err == nil && len(files) > 0 {
 			sf.d.SetPatch(files[0])
+			sf.hunks = patchHunks(files[0])
 		}
 	case sf.d == nil || sf.patch:
 		lang := editor.LanguageFor(path.Base(sf.f.Path))

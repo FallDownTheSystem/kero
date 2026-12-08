@@ -167,3 +167,127 @@ func TestHunkLines(t *testing.T) {
 		t.Errorf("lines removed alone: %v %d-%d", side, start, end)
 	}
 }
+
+// A patch's diff, of a file too large to show whole, has the hunks' lines
+// alone: a file's line is its line of the patch's text, on either side,
+// and back, and lines between the hunks or past them are none.
+func TestPatchLines(t *testing.T) {
+	sideOf := func(patch string) *sideFile {
+		files, err := editor.ParsePatch("--- a/f\n+++ b/f\n" + patch)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("%q: %v", patch, err)
+		}
+		sf := &sideFile{d: &editor.DiffState{}, patch: true}
+		sf.d.SetPatch(files[0])
+		sf.hunks = patchHunks(files[0])
+		return sf
+	}
+	const N, O = editor.DiffNew, editor.DiffOld
+	type at struct {
+		side       editor.DiffSide
+		file, text int // text -1: none
+	}
+	for _, c := range []struct {
+		name  string
+		patch string
+		lines []at
+	}{
+		{"two hunks", "@@ -10,2 +10,3 @@\n x\n+y\n z\n@@ -21416,6 +21417,9 @@\n a\n b\n c\n-d\n+D1\n+D2\n+D3\n+D4\n e\n f\n", []at{
+			{N, 9, 0}, {N, 11, 2}, {N, 12, -1}, {N, 8, -1}, // the first hunk's first and last lines, and around it
+			{N, 21416, 3}, {N, 21419, 6}, {N, 21424, 11}, {N, 21425, -1}, // the second's
+			{O, 9, 0}, {O, 10, 1}, {O, 11, -1}, {O, 21415, 2}, {O, 21418, 5}, {O, 21420, 7}, {O, 21421, -1},
+		}},
+		{"an added file", "@@ -0,0 +1,3 @@\n+a\n+b\n+c\n", []at{{N, 0, 0}, {N, 2, 2}, {N, 3, -1}, {O, 0, -1}}},
+		{"a deleted file", "@@ -1,2 +0,0 @@\n-a\n-b\n", []at{{O, 0, 0}, {O, 1, 1}, {O, 2, -1}, {N, 0, -1}}},
+	} {
+		sf := sideOf(c.patch)
+		for _, l := range c.lines {
+			got, ok := sf.diffLine(l.side, l.file)
+			if !ok {
+				got = -1
+			}
+			if got != l.text {
+				t.Errorf("%s: side %d, the file's line %d at %d, want %d", c.name, l.side, l.file, got, l.text)
+			}
+			if l.text >= 0 {
+				if back := sf.fileLine(l.side, l.text); back != l.file {
+					t.Errorf("%s: side %d, the text's line %d is the file's %d, want %d", c.name, l.side, l.text, back, l.file)
+				}
+			}
+		}
+	}
+}
+
+// A comment on a line the user expanded from among the unchanged ones
+// opens under it, and shows there once kept.
+func TestReviewExpandedLine(t *testing.T) {
+	a := testApp(t)
+	g, ix := gitDemo(a)
+	ix.Staged = nil
+	ix.Unstaged = []proto.GitFile{{Path: "b.go", Status: "modified", Added: 1, Removed: 1}}
+	var lines []string
+	for i := range 60 {
+		lines = append(lines, "line "+itoa(i))
+	}
+	old := strings.Join(lines, "\n") + "\n"
+	lines[1] = "changed"
+	nw := strings.Join(lines, "\n") + "\n"
+	cl, _ := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
+		switch method {
+		case "git.index":
+			return ix, nil
+		case "git.file":
+			return proto.GitText{Old: old, New: nw, Hash: "h"}, nil
+		}
+		return nil, errors.New("no " + method + " in a test")
+	})
+	a.local().cl = cl
+	s := &a.st.Sessions[0]
+	a.toggleSide(sideChanges)
+	ch := &a.side.changes
+	scope := changesScope(&s.Panes[0], git.BaseHead)
+	ch.base, ch.scope, ch.stamp, ch.fetched = git.BaseHead, scope, gitStamp(g)+"|0", time.Now()
+	ch.res = &proto.GitChanges{Root: g.Root, Files: ix.Unstaged}
+	ch.indexes = map[string]*proto.GitIndex{scope: ix}
+	key := fileKey(scope, baseUnstaged, "b.go")
+	ch.collapsed = map[string]bool{key: false}
+
+	tt := ui.NewTester(a.view, 1280, 2400)
+	var sf *sideFile
+	for range 100 {
+		tt.Frame()
+		if sf = ch.files[key]; sf != nil && sf.d != nil && sf.d.OnGutterButton != nil && tt.HasText("56 unmodified lines") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r, ok := tt.Find("56 unmodified lines")
+	if !ok {
+		t.Fatalf("no separator; texts %q", tt.Texts())
+	}
+	tt.ClickAt(r.X+17, r.Y+r.H/2)
+	for range 20 {
+		tt.Frame()
+	}
+	if tt.HasText("56 unmodified lines") || sf.d.ExpandUnchanged {
+		t.Fatalf("not expanded by the separator; texts %q", tt.Texts())
+	}
+	sf.d.OnGutterButton(editor.DiffLineRange{Side: editor.DiffNew, Start: 40, End: 40})
+	tt.Frame()
+	if len(sf.d.Annotations) != 1 || sf.d.Annotations[0].Line != 40 {
+		t.Fatalf("the draft under %+v", sf.d.Annotations)
+	}
+	tt.Frame()
+	tt.Type("Why here?")
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	rv := a.reviewOf(a.local(), g.Root, false)
+	if rv == nil || len(rv.comments) != 1 || rv.comments[0].end != 40 {
+		t.Fatalf("not kept: %+v", rv)
+	}
+	if len(sf.d.Annotations) != 1 || sf.d.Annotations[0].Line != 40 || !tt.HasText("Why here?") {
+		t.Errorf("kept, under %+v; texts %q", sf.d.Annotations, tt.Texts())
+	}
+}

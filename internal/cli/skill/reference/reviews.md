@@ -25,8 +25,10 @@ comments only on lines of the diff, a change and the three lines around
 it: kero pr comment says which lines a file has when it refuses one. A
 path with no lines comments on the whole file. The
 user's own comments show in kero pr show too; don't remove them. Outside a
-review the user started in your pane, name the pull request: --pr 123;
-with no draft yet, ask the user to click Start Draft on it in Kero.
+review the user started in your pane, name the pull request: --pr 123,
+of the repository of the folder you run kero in (else of your pane's),
+which works outside Kero's panes too; with no draft yet, ask the user to
+click Start Draft on it in Kero.
 
 ## Write a review guide of a pull request
 
@@ -51,4 +53,5 @@ generated files, snapshots) last. Every changed file should be on some
 stop. --closely marks a stop with a call only a maintainer can make. Lines
 are the pull request's head's (the base's with --base) and must show some
 of the diff; a path with no lines is the whole file. Outside a guide the
-user started in your pane, name the pull request: --pr 123.
+user started in your pane, name the pull request: --pr 123, of the
+repository of the folder you run kero in, as for kero pr.

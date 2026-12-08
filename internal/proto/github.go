@@ -268,11 +268,13 @@ type (
 	//     then the draft gone.
 	//   - "discard": the draft gone.
 	//
-	// The pull request is Number of Remote's repository of Pane's; with no
-	// Number, the one whose draft Pane's agent writes.
+	// The pull request is Number of Remote's repository of Dir's, the
+	// caller's folder, else of Pane's; with no Number, the one whose draft
+	// Pane's agent writes.
 	PRReviewParams struct {
 		Op      string         `json:"op"`
 		Pane    string         `json:"pane"`
+		Dir     string         `json:"dir,omitempty"`
 		Remote  string         `json:"remote,omitempty"`
 		Number  int            `json:"number,omitempty"`
 		Agent   string         `json:"agent,omitempty"`
@@ -360,7 +362,7 @@ type (
 		Resolve bool   `json:"resolve,omitempty"`
 	}
 	// PRActionParams do Op (PRAct*) to pull request Number of Remote's
-	// repository of Pane's, or, with Op "" (PRActState), only read what
+	// repository of Dir's, the caller's folder, else of Pane's, or, with Op "" (PRActState), only read what
 	// its actions depend on. Method is a merge's (merge, squash or
 	// rebase), or with PRActUpdateBranch, rebase to rebase the branch;
 	// DeleteBranch deletes the branch once merged; Head is the commit the
@@ -368,6 +370,7 @@ type (
 	// of alone.
 	PRActionParams struct {
 		Pane         string `json:"pane"`
+		Dir          string `json:"dir,omitempty"`
 		Remote       string `json:"remote,omitempty"`
 		Number       int    `json:"number"`
 		Op           string `json:"op,omitempty"`
@@ -445,11 +448,13 @@ type (
 	//   - "clear": its stops and summary gone, to write it anew.
 	//   - "discard": the guide gone.
 	//
-	// The pull request is Number of Remote's repository of Pane's; with no
-	// Number, the one whose guide, else draft review, Pane's agent writes.
+	// The pull request is Number of Remote's repository of Dir's, the
+	// caller's folder, else of Pane's; with no Number, the one whose guide,
+	// else draft review, Pane's agent writes.
 	PRGuideParams struct {
 		Op      string      `json:"op"`
 		Pane    string      `json:"pane"`
+		Dir     string      `json:"dir,omitempty"`
 		Remote  string      `json:"remote,omitempty"`
 		Number  int         `json:"number,omitempty"`
 		Agent   string      `json:"agent,omitempty"`
