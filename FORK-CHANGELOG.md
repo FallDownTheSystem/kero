@@ -5,6 +5,16 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.14
+
+- A pull request of a project's additional directory is acted on in that
+  directory's repository alone. In 2.1.36-fork.13, once the directory was
+  moved, deleted or offline, its rows, which stay after a failed refresh,
+  could merge, close, convert, update, review or resolve a thread of the
+  pane's repository's pull request of the same number. Now the action
+  fails and says why. `kero pr` still uses the caller's folder, else the
+  pane's.
+
 ## 2.1.36-fork.13
 
 - A project can have additional directories: other repositories you work
