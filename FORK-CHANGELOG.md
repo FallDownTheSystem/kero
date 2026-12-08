@@ -5,6 +5,22 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.13
+
+- A project can have additional directories: other repositories you work
+  on from its own folder, as a library you change while working in the
+  main repository with its skills and `AGENTS.md`. **Add Directory…** in
+  the project's menu, or in the Review tab's repository menu, adds one;
+  `kero projects add-dir <project> <folder>` and `remove-dir` do it from a
+  shell. Sessions still start in the project's own folder.
+- The Review tab lists each additional directory's open pull requests in a
+  section of its own under the pane's, and their page, reviews, guides,
+  merging and the other actions, checking out and notifications work on
+  that repository. An agent reviews them in a new session or worktree of
+  that repository, not in the pane's agent.
+- Remote hosts get additional directories with their next update
+  (`kero hosts install`): until then, a project there can't have any.
+
 ## 2.1.36-fork.12
 
 - A pull request's **Files** tab shows every comment of its draft
