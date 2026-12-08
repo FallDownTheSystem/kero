@@ -5,6 +5,23 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.12
+
+- A pull request's **Files** tab shows every comment of its draft
+  review. A comment on a file too large to show whole now sits under its
+  line of the changes shown, where before it showed nowhere. A comment
+  with no line to sit under, outside the changes or on lines folded
+  away, shows above its file's changes, and one on a file the pull
+  request no longer changes shows above the files. A folded file counts
+  its draft comments.
+- `kero pr show --pr <number>`, and the other `kero pr` commands, work
+  in the folder you run them in, also outside Kero's panes. Before, they
+  could fail with "not a git repository" in a shell that had changed
+  folder. When no folder is a repository's, the error says which
+  folders it tried.
+- The first right-click after using a browser pane opens its menu again,
+  on Windows.
+
 ## 2.1.36-fork.11
 
 - A message for an agent no longer waits without end after that agent
