@@ -20,7 +20,7 @@ import (
 func (d *Daemon) prCheckout(p proto.PRCheckoutParams) (proto.PRCheckedOut, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	r, _, _, err := d.paneRepo(ctx, p.Pane)
+	r, err := d.prRepo(ctx, p.Pane, p.Dir)
 	if err != nil {
 		return proto.PRCheckedOut{}, err
 	}

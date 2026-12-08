@@ -74,6 +74,10 @@ kero projects move my-app top   # move a project: top, bottom, up, down or a pos
 kero new -p my-app       # start a session in a project by name
 ```
 
+### Additional directories
+
+A project can hold other repositories you work on from its own folder, such as a library and a service you change while working in the main repository, with its skills and `AGENTS.md`. **Add Directory…** in the project's context menu adds one, and **Remove Directory** takes it out again; `kero projects add-dir my-app ~/code/sdk` and `kero projects remove-dir my-app ~/code/sdk` do the same from a shell. Sessions keep starting in the project's own folder, but a session started in an additional directory joins the project, and the [Review tab](./pull-requests.md#the-review-tab) lists the additional directories' pull requests too.
+
 ### Inactive projects
 
 When a project's last session closes, it stays in the active list. If it has no sessions for **more than seven days**, Kero moves it to **Inactive**, a sidebar section that is collapsed by default. For projects already empty when you first upgrade to a version with this feature, the seven days start at that upgrade.

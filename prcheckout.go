@@ -14,9 +14,14 @@ import (
 // and a pull request's page.
 
 // checkoutItems are the items of a menu that checks a pull request out:
-// in the pane's worktree, or in a new one of its own.
-func checkoutItems(m *ui.Menu, checkout func(here bool)) {
-	if m.Item(locales.PrsCheckoutHere()).Chosen() {
+// in the pane's worktree, or in a project's additional directory, dir, or
+// in a new one of its own.
+func checkoutItems(m *ui.Menu, h *host, dir string, checkout func(here bool)) {
+	here := locales.PrsCheckoutHere()
+	if dir != "" {
+		here = locales.PrsCheckoutIn(h.shortDir(dir))
+	}
+	if m.Item(here).Chosen() {
 		checkout(true)
 	}
 	if m.Item(locales.PrsCheckoutWorktree()).Chosen() {
@@ -25,11 +30,12 @@ func checkoutItems(m *ui.Menu, checkout func(here bool)) {
 }
 
 // checkoutPR checks a pull request out on its branch: in the pane's
-// worktree when here, which kerod refuses when it has changes, else in a
-// new session in a worktree of its own. In a worktree that has it
+// worktree when here, or dir's, a project's additional directory, which
+// kerod refuses when it has changes, else in a new session in a worktree
+// of its own, of dir's repository when set. In a worktree that has it
 // already, the user goes there instead: to the session working in it, or
 // a new one.
-func (a *App) checkoutPR(s *proto.Session, pane *proto.Pane, remote string, pr proto.PullRequest, here bool) {
+func (a *App) checkoutPR(s *proto.Session, pane *proto.Pane, dir, remote string, pr proto.PullRequest, here bool) {
 	if s == nil || pane == nil || pane.Git == nil {
 		return
 	}
@@ -38,8 +44,11 @@ func (a *App) checkoutPR(s *proto.Session, pane *proto.Pane, remote string, pr p
 	if cl == nil {
 		return
 	}
-	p := proto.PRCheckoutParams{Pane: pane.ID, Remote: remote, Number: pr.Number, Head: pr.Head, CrossRepo: pr.CrossRepo, Here: here}
+	p := proto.PRCheckoutParams{Pane: pane.ID, Dir: dir, Remote: remote, Number: pr.Number, Head: pr.Head, CrossRepo: pr.CrossRepo, Here: here}
 	ns := proto.CreateParams{Project: s.Project, After: s.ID, Dir: pane.Git.Root, Cols: s.Cols, Rows: s.Rows, Name: "#" + strconv.Itoa(pr.Number)}
+	if dir != "" {
+		ns.Dir = dir
+	}
 	a.toast(locales.PrsFetching(pr.Number))
 	go func() {
 		var got proto.PRCheckedOut
@@ -90,12 +99,12 @@ func (a *App) worktreeSession(h *host, path string) string {
 
 // checkoutButton is Check Out, a menu of where to check the pull request
 // out (checkoutItems).
-func (a *App) checkoutButton(c *ui.Context, pal *palette, checkout func(here bool)) {
+func (a *App) checkoutButton(c *ui.Context, pal *palette, h *host, dir string, checkout func(here bool)) {
 	b := ui.ButtonBase(c.Key("checkout")).Size(28, 26).Radius(6).Center().TextColor(pal.textMuted).
 		Label(locales.PrsCheckout()).Tooltip(locales.PrsCheckout())
 	if b.Hovered() || b.Pressed() {
 		b.Background(pal.rowHover).TextColor(pal.text)
 	}
 	b.Children(func() { ui.Icon(c, branchIcon).Size(15, 15) })
-	b.Menu(func(m *ui.Menu) { checkoutItems(m, checkout) })
+	b.Menu(func(m *ui.Menu) { checkoutItems(m, h, dir, checkout) })
 }

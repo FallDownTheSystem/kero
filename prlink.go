@@ -70,7 +70,7 @@ func (a *App) showLinkedPR(sid string, l proto.SessionPR) {
 	}
 	a.selectSession(sid)
 	a.showTab(sideReview)
-	a.openPRPage(pane, l.Remote, l.Slug, pr)
+	a.openPRPage(pane, "", l.Remote, l.Slug, pr)
 }
 
 // prLinkButton, on a pull request's page, links it to the session it is
@@ -100,6 +100,10 @@ func (a *App) prLinkButton(c *ui.Context, pal *palette, s *proto.Session, g *prP
 	if b.Clicked() {
 		id := s.ID
 		p := proto.PRLinkParams{Session: id, Number: g.pr.Number, URL: g.pr.URL, Remote: g.remote, Unlink: linked}
+		if g.dir != "" {
+			// Of another repository than the session's: by its URL alone.
+			p.Number, p.Remote = 0, ""
+		}
 		a.call(id, "pr.link", p, nil)
 	}
 }

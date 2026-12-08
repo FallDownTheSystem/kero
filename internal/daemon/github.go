@@ -77,19 +77,23 @@ func prOf(p github.PR) proto.PullRequest {
 		CrossRepo: p.CrossRepo, Base: p.Base, Draft: p.Draft, Checks: p.Checks, Review: p.Review, Updated: p.Updated.Unix()}
 }
 
+// prRepo returns the repository a pr.* call names: the one holding dir,
+// as a project's additional directory, else the pane's. dir wins.
+func (d *Daemon) prRepo(ctx context.Context, pane, dir string) (git.Repo, error) {
+	if dir == "" {
+		r, _, _, err := d.paneRepo(ctx, pane)
+		return r, err
+	}
+	return d.paramsRepo(ctx, proto.GitParams{Dir: dir})
+}
+
 // prList returns the open pull requests of a remote of a pane's
 // repository. What goes wrong with gh is the list's Error, which leaves
 // the remotes to choose from.
 func (d *Daemon) prList(p proto.PRListParams) (proto.PRList, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	var r git.Repo
-	var err error
-	if p.Pane == "" && p.Dir != "" {
-		r, err = git.Open(ctx, p.Dir)
-	} else {
-		r, _, _, err = d.paneRepo(ctx, p.Pane)
-	}
+	r, err := d.prRepo(ctx, p.Pane, p.Dir)
 	if err != nil {
 		return proto.PRList{}, err
 	}
@@ -262,13 +266,7 @@ func (d *Daemon) prCreate(p proto.PRCreateParams) (proto.PRCreated, error) {
 func (d *Daemon) prFetch(p proto.PRFetchParams) (proto.PRFetched, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	var r git.Repo
-	var err error
-	if p.Pane == "" && p.Dir != "" {
-		r, err = git.Open(ctx, p.Dir)
-	} else {
-		r, _, _, err = d.paneRepo(ctx, p.Pane)
-	}
+	r, err := d.prRepo(ctx, p.Pane, p.Dir)
 	if err != nil {
 		return proto.PRFetched{}, err
 	}
@@ -309,7 +307,7 @@ func fetchPR(ctx context.Context, r git.Repo, remote string, number int, head st
 func (d *Daemon) prView(p proto.PRViewParams) (proto.PRView, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	r, _, _, err := d.paneRepo(ctx, p.Pane)
+	r, err := d.prRepo(ctx, p.Pane, p.Dir)
 	if err != nil {
 		return proto.PRView{}, err
 	}

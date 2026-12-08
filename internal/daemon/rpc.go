@@ -685,7 +685,7 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 			}
 			d.mu.Lock()
 			// Filesystem probes can block on a share; retry if projects changed meanwhile.
-			if !slices.Equal(projects, d.projects) {
+			if !slices.EqualFunc(projects, d.projects, sameProject) {
 				d.mu.Unlock()
 				continue
 			}
@@ -718,6 +718,13 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		d.mu.Unlock()
 		d.changed()
 		return true, nil
+
+	case "project.addDir", "project.removeDir":
+		var p proto.ProjectParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.projectDir(p, method == "project.addDir")
 
 	case "project.move":
 		var p proto.MoveProjectParams

@@ -406,8 +406,8 @@ func (a *App) event(h *host, cl *client.Client, m proto.Message) {
 		if r == nil {
 			return
 		}
-		if slug := pullsSlug(ps.res); strings.EqualFold(slug, r.Slug) && strings.HasPrefix(ps.key, h.name+"\x00") {
-			a.fetchDrafts(h, slug)
+		if _, ok := ps.drafts[draftsKey(h, r.Slug)]; ok {
+			a.fetchDrafts(h, r.Slug)
 		}
 		g := ps.page
 		if g == nil || a.hostOf(g.pane) != h || g.pr.Number != r.Number || !strings.EqualFold(g.repoSlug(), r.Slug) {

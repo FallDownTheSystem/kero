@@ -22,8 +22,9 @@ type (
 		Pane   string `json:"pane"`
 		Remote string `json:"remote,omitempty"`
 		Filter string `json:"filter,omitempty"`
-		// Dir names the repository in Pane's place, as a project's folder;
-		// Viewer asks who gh is signed in as, too.
+		// Dir names the repository in Pane's place, as a project's folder
+		// or additional directory: set, it wins over Pane, as it does in
+		// every pr.* call's params. Viewer asks who gh is signed in as, too.
 		Dir    string `json:"dir,omitempty"`
 		Viewer bool   `json:"viewer,omitempty"`
 	}
@@ -135,6 +136,7 @@ type (
 	// changes, else for a session in a new worktree of its own.
 	PRCheckoutParams struct {
 		Pane      string `json:"pane"`
+		Dir       string `json:"dir,omitempty"` // the repository, as PRListParams' Dir
 		Remote    string `json:"remote"`
 		Number    int    `json:"number"`
 		Head      string `json:"head"`
@@ -176,6 +178,7 @@ type (
 	// repository, with its changes.
 	PRViewParams struct {
 		Pane   string `json:"pane"`
+		Dir    string `json:"dir,omitempty"` // the repository, as PRListParams' Dir
 		Remote string `json:"remote,omitempty"`
 		Number int    `json:"number"`
 	}
@@ -356,6 +359,7 @@ type (
 	// or, unless Resolve, make it unresolved again.
 	PRThreadParams struct {
 		Pane    string `json:"pane"`
+		Dir     string `json:"dir,omitempty"` // the repository, as PRListParams' Dir
 		Remote  string `json:"remote,omitempty"`
 		Number  int    `json:"number"`
 		Thread  string `json:"thread"`

@@ -148,6 +148,15 @@ func projectNames(st proto.State) map[string]string {
 	return names
 }
 
+// projectsWithArgs runs the kero projects subcommands that take
+// arguments of their own, telling whether args named one.
+func projectsWithArgs(c interface{ Call(string, any, any) error }, st proto.State, args []string) (bool, error) {
+	if len(args) == 0 || !slices.Contains([]string{"add", "rename", "add-dir", "remove-dir", "inactive", "active", "remove", "rm", "close"}, args[0]) {
+		return false, nil
+	}
+	return true, projectsCmd(c, st, args[0], args[1:])
+}
+
 // projectsCmd applies a project change to the daemon whose state we resolved it in.
 func projectsCmd(c interface{ Call(string, any, any) error }, st proto.State, sub string, args []string) error {
 	switch sub {
@@ -177,6 +186,16 @@ func projectsCmd(c interface{ Call(string, any, any) error }, st proto.State, su
 			return err
 		}
 		return c.Call("project.rename", proto.ProjectParams{ID: id, Name: strings.Join(args[1:], " ")}, nil)
+	case "add-dir", "remove-dir":
+		if len(args) != 2 {
+			return usageErr("kero projects %s <project> <folder>", sub)
+		}
+		id, err := findProject(st, args[0])
+		if err != nil {
+			return err
+		}
+		method := map[string]string{"add-dir": "project.addDir", "remove-dir": "project.removeDir"}[sub]
+		return c.Call(method, proto.ProjectParams{ID: id, Dir: hereFile(args[1], onHost)}, nil)
 	case "inactive", "active":
 		if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
 			return usageErr("kero projects %s <project>", sub)
@@ -205,7 +224,7 @@ func projectsCmd(c interface{ Call(string, any, any) error }, st proto.State, su
 		}
 		return c.Call("project.close", proto.IDParams{ID: id}, nil)
 	}
-	return usageErr("kero projects [ls] [--json] | add <folder> | rename <project> <name> | inactive <project> | active <project> | remove <project> | %s", moveUsage)
+	return usageErr("kero projects [ls] [--json] | add <folder> | rename <project> <name> | add-dir <project> <folder> | remove-dir <project> <folder> | inactive <project> | active <project> | remove <project> | %s", moveUsage)
 }
 
 // moveSession is kero move <session> <project>: the session goes to the

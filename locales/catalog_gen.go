@@ -12188,6 +12188,120 @@ func (msgs Messages) PrsCheckoutWorktree() string {
 	return Catalog.Format(msgs.locale, "prsCheckoutWorktree", nil)
 }
 
+// ProjectAddDir says "Add Directory…"
+// in the language the app shows.
+func ProjectAddDir() string { return In(i18n.Locale()).ProjectAddDir() }
+
+// ProjectAddDir says "Add Directory…"
+// in the language of msgs.
+func (msgs Messages) ProjectAddDir() string {
+	return Catalog.Format(msgs.locale, "projectAddDir", nil)
+}
+
+// ProjectRemoveDir says "Remove Directory"
+// in the language the app shows.
+func ProjectRemoveDir() string { return In(i18n.Locale()).ProjectRemoveDir() }
+
+// ProjectRemoveDir says "Remove Directory"
+// in the language of msgs.
+func (msgs Messages) ProjectRemoveDir() string {
+	return Catalog.Format(msgs.locale, "projectRemoveDir", nil)
+}
+
+// ProjectAddDirTitle says "Add Directory to Project"
+// in the language the app shows.
+func ProjectAddDirTitle() string { return In(i18n.Locale()).ProjectAddDirTitle() }
+
+// ProjectAddDirTitle says "Add Directory to Project"
+// in the language of msgs.
+func (msgs Messages) ProjectAddDirTitle() string {
+	return Catalog.Format(msgs.locale, "projectAddDirTitle", nil)
+}
+
+// ProjectAdd says "Add"
+// in the language the app shows.
+func ProjectAdd() string { return In(i18n.Locale()).ProjectAdd() }
+
+// ProjectAdd says "Add"
+// in the language of msgs.
+func (msgs Messages) ProjectAdd() string {
+	return Catalog.Format(msgs.locale, "projectAdd", nil)
+}
+
+// ProjectAddDirMessage says "Choose another repository's folder: its pull requests list in the project's Review tab."
+// in the language the app shows.
+func ProjectAddDirMessage() string { return In(i18n.Locale()).ProjectAddDirMessage() }
+
+// ProjectAddDirMessage says "Choose another repository's folder: its pull requests list in the project's Review tab."
+// in the language of msgs.
+func (msgs Messages) ProjectAddDirMessage() string {
+	return Catalog.Format(msgs.locale, "projectAddDirMessage", nil)
+}
+
+// ProjectAddDirOn says "Add Directory on {host}"
+// in the language the app shows.
+func ProjectAddDirOn(host string) string { return In(i18n.Locale()).ProjectAddDirOn(host) }
+
+// ProjectAddDirOn says "Add Directory on {host}"
+// in the language of msgs.
+func (msgs Messages) ProjectAddDirOn(host string) string {
+	return Catalog.Format(msgs.locale, "projectAddDirOn", map[string]any{"host": host})
+}
+
+// PrsCheckoutIn says "Check Out in {dir}"
+// in the language the app shows.
+func PrsCheckoutIn(dir string) string { return In(i18n.Locale()).PrsCheckoutIn(dir) }
+
+// PrsCheckoutIn says "Check Out in {dir}"
+// in the language of msgs.
+func (msgs Messages) PrsCheckoutIn(dir string) string {
+	return Catalog.Format(msgs.locale, "prsCheckoutIn", map[string]any{"dir": dir})
+}
+
+// PrsReviewWorktreeDirDetail says "Kero fetches the pull request's branch in {dir} and starts the agent in a new session, in a worktree of that branch."
+// in the language the app shows.
+func PrsReviewWorktreeDirDetail(dir string) string {
+	return In(i18n.Locale()).PrsReviewWorktreeDirDetail(dir)
+}
+
+// PrsReviewWorktreeDirDetail says "Kero fetches the pull request's branch in {dir} and starts the agent in a new session, in a worktree of that branch."
+// in the language of msgs.
+func (msgs Messages) PrsReviewWorktreeDirDetail(dir string) string {
+	return Catalog.Format(msgs.locale, "prsReviewWorktreeDirDetail", map[string]any{"dir": dir})
+}
+
+// PrsReviewSessionDirDetail says "Kero starts the agent in a new session, in {dir}."
+// in the language the app shows.
+func PrsReviewSessionDirDetail(dir string) string {
+	return In(i18n.Locale()).PrsReviewSessionDirDetail(dir)
+}
+
+// PrsReviewSessionDirDetail says "Kero starts the agent in a new session, in {dir}."
+// in the language of msgs.
+func (msgs Messages) PrsReviewSessionDirDetail(dir string) string {
+	return Catalog.Format(msgs.locale, "prsReviewSessionDirDetail", map[string]any{"dir": dir})
+}
+
+// PrsAddDir says "Add Directory to Project…"
+// in the language the app shows.
+func PrsAddDir() string { return In(i18n.Locale()).PrsAddDir() }
+
+// PrsAddDir says "Add Directory to Project…"
+// in the language of msgs.
+func (msgs Messages) PrsAddDir() string {
+	return Catalog.Format(msgs.locale, "prsAddDir", nil)
+}
+
+// PrsRemoveDir says "Remove from Project"
+// in the language the app shows.
+func PrsRemoveDir() string { return In(i18n.Locale()).PrsRemoveDir() }
+
+// PrsRemoveDir says "Remove from Project"
+// in the language of msgs.
+func (msgs Messages) PrsRemoveDir() string {
+	return Catalog.Format(msgs.locale, "prsRemoveDir", nil)
+}
+
 // PrsCheckoutFailed says "Couldn't check out the pull request: {error}"
 // in the language the app shows.
 func PrsCheckoutFailed(error string) string { return In(i18n.Locale()).PrsCheckoutFailed(error) }

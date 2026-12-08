@@ -351,6 +351,8 @@ kero -H devbox daemon update     # そこの Kero をこちらのバージョン
 kero ls -p api --status waiting                # プロジェクトのセッションを状態で絞り込む
 kero projects add ~/code/api -n api            # id を表示
 kero projects rename api backend
+kero projects add-dir api ~/code/sdk           # その PR も api のレビュータブに表示
+kero projects remove-dir api ~/code/sdk
 kero projects remove backend --force           # セッションも閉じる
 kero move <session> <project>
 kero close --all -p api --status idle,exited --dry-run   # 閉じる対象を確認

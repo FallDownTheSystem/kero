@@ -10,6 +10,8 @@ Kero's helper agent, Ama, works with them:
     kero ls -p api --status waiting           # sessions of a project, in these statuses
     kero projects add ~/code/api -n api       # a project of a folder; prints its id
     kero projects rename api backend
+    kero projects add-dir api ~/code/sdk      # another repo's PRs list in api's Review tab too
+    kero projects remove-dir api ~/code/sdk
     kero projects remove backend --force      # --force: it has sessions, which close
     kero move <session> <project>
     kero close --all -p api --status idle,exited --dry-run   # see which, then without --dry-run

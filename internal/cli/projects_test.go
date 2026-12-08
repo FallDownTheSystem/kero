@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func TestProjectRowsJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var old []proto.Project
-	if err := json.Unmarshal(b, &old); err != nil || !slices.Equal(old, st.Projects) {
+	if err := json.Unmarshal(b, &old); err != nil || !reflect.DeepEqual(old, st.Projects) {
 		t.Fatalf("project fields/order changed: %s", b)
 	}
 	var got []map[string]any
@@ -117,5 +118,38 @@ func TestMoveIndex(t *testing.T) {
 		if _, err := moveIndex(1, 4, where); !errors.Is(err, errUsage) {
 			t.Errorf("%q: %v, want a usage error", where, err)
 		}
+	}
+}
+
+type recordRPC struct {
+	methods []string
+	params  []proto.ProjectParams
+}
+
+func (c *recordRPC) Call(method string, params, _ any) error {
+	c.methods = append(c.methods, method)
+	c.params = append(c.params, params.(proto.ProjectParams))
+	return nil
+}
+
+func TestProjectsDirCommands(t *testing.T) {
+	st := proto.State{Projects: []proto.Project{{ID: "aaa1", Name: "API"}}}
+	dir := t.TempDir()
+	c := &recordRPC{}
+	for _, sub := range []string{"add-dir", "remove-dir"} {
+		if ok, err := projectsWithArgs(c, st, []string{sub, "api", dir}); !ok || err != nil {
+			t.Fatalf("%s: handled %v, %v", sub, ok, err)
+		}
+	}
+	if want := []string{"project.addDir", "project.removeDir"}; !slices.Equal(c.methods, want) {
+		t.Errorf("methods %q, want %q", c.methods, want)
+	}
+	for _, p := range c.params {
+		if p.ID != "aaa1" || p.Dir != dir {
+			t.Errorf("params %+v, want aaa1 and %q", p, dir)
+		}
+	}
+	if _, err := projectsWithArgs(c, st, []string{"add-dir", "api"}); !errors.Is(err, errUsage) {
+		t.Errorf("add-dir without a folder: %v", err)
 	}
 }

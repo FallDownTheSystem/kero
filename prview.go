@@ -22,9 +22,11 @@ import (
 // its reviewers, its checks, its comments and reviews) or its changes,
 // whose diffs show its comments on lines under them.
 
-// prPage is the pull request shown, of a pane's repository's remote.
+// prPage is the pull request shown, of a pane's repository's remote, or,
+// with dir, of a project's additional directory's.
 type prPage struct {
 	pane, root   string
+	dir          string
 	remote, slug string
 	pr           proto.PullRequest // as the list had it, shown until res comes
 	res          *proto.PRView
@@ -75,9 +77,10 @@ func (g *prPage) repoSlug() string {
 	return g.slug
 }
 
-// openPRPage shows a pull request of the list's remote.
-func (a *App) openPRPage(pane *proto.Pane, remote, slug string, pr proto.PullRequest) {
-	g := &prPage{pane: pane.ID, root: pane.Git.Root, remote: remote, slug: slug, pr: pr, tab: prConversation,
+// openPRPage shows a pull request of the list's remote, of dir's
+// repository when set.
+func (a *App) openPRPage(pane *proto.Pane, dir, remote, slug string, pr proto.PullRequest) {
+	g := &prPage{pane: pane.ID, root: pane.Git.Root, dir: dir, remote: remote, slug: slug, pr: pr, tab: prConversation,
 		files: map[string]*sideFile{}, md: map[string]*markdown.Options{}, parts: map[string]prText{}, opened: map[string]bool{}}
 	g.rv = a.newPageReview(g)
 	g.rv.reveal = func(c *ui.Context, card ui.Element) { revealSpot(c, g, card) }
@@ -98,7 +101,7 @@ func (a *App) fetchPRPage(g *prPage) {
 	g.busy, g.err = true, ""
 	a.fetchDraftReview(g)
 	a.fetchGuide(g)
-	p := proto.PRViewParams{Pane: g.pane, Remote: g.remote, Number: g.pr.Number}
+	p := proto.PRViewParams{Pane: g.pane, Dir: g.dir, Remote: g.remote, Number: g.pr.Number}
 	go func() {
 		var res proto.PRView
 		err := cl.Call("pr.view", p, &res)
@@ -140,8 +143,8 @@ func (a *App) prPageView(c *ui.Context, pal *palette, s *proto.Session, pane *pr
 		if ag, _ := a.prAgent(a.hostOf(pane.ID), g.repoSlug(), pr.Number); ag.session != nil {
 			a.agentButton(c, pal, ag.session)
 		}
-		a.checkoutButton(c, pal, func(here bool) { a.checkoutPR(s, pane, g.remote, pr, here) })
-		a.reviewButton(c, pal, func(mode string) { a.askReview(s, pane, g.remote, g.slug, pr, mode) })
+		a.checkoutButton(c, pal, a.hostOf(pane.ID), g.dir, func(here bool) { a.checkoutPR(s, pane, g.dir, g.remote, pr, here) })
+		a.reviewButton(c, pal, g.dir, func(mode string) { a.askReview(s, pane, g.dir, g.remote, g.slug, pr, mode) })
 	})
 	if ps.page == nil {
 		return
@@ -191,7 +194,7 @@ func (a *App) prPageView(c *ui.Context, pal *palette, s *proto.Session, pane *pr
 
 // reviewButton is Review, which has an agent review the pull request in a
 // worktree of its own; its menu, in the other places (reviewItems).
-func (a *App) reviewButton(c *ui.Context, pal *palette, launch func(mode string)) {
+func (a *App) reviewButton(c *ui.Context, pal *palette, dir string, launch func(mode string)) {
 	b := ui.ButtonBase(c.Key("review")).Height(24).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).Shrink(0).
 		TextColor(pal.textMuted).Label(locales.PrsReview()).Tooltip(locales.PrsReviewTip())
 	if b.Hovered() || b.Pressed() {
@@ -201,7 +204,7 @@ func (a *App) reviewButton(c *ui.Context, pal *palette, launch func(mode string)
 		ui.Icon(c, sparklesIcon).Size(12, 12)
 		ui.Text(c, locales.PrsReview()).FontSize(12).FontWeight(500).SingleLine()
 	})
-	b.ContextMenu(func(m *ui.Menu) { reviewItems(m, launch) })
+	b.ContextMenu(func(m *ui.Menu) { reviewItems(m, dir, launch) })
 	if b.Clicked() {
 		launch(reviewWorktree)
 	}
@@ -1104,7 +1107,7 @@ func (a *App) resolveThread(g *prPage, id string, resolve bool) {
 	set(resolve)
 	// Resolved, it folds.
 	delete(g.opened, "t:"+id)
-	p := proto.PRThreadParams{Pane: g.pane, Remote: g.remote, Number: g.pr.Number, Thread: id, Resolve: resolve}
+	p := proto.PRThreadParams{Pane: g.pane, Dir: g.dir, Remote: g.remote, Number: g.pr.Number, Thread: id, Resolve: resolve}
 	go func() {
 		err := cl.Call("pr.thread", p, nil)
 		a.update(func() {

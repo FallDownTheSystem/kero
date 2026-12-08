@@ -368,7 +368,11 @@ func (d *Daemon) gitOf(ctx context.Context, ref, base string) (*pane, git.Repo, 
 func (d *Daemon) gitSides(ctx context.Context, p proto.GitParams) (git.Repo, string, string, error) {
 	switch p.Base {
 	case "staged", "unstaged", "rev":
-		r, _, _, err := d.paneRepo(ctx, p.Pane)
+		dir := ""
+		if p.Base == "rev" {
+			dir = p.Dir // a pull request's repository, as its page names it
+		}
+		r, err := d.prRepo(ctx, p.Pane, dir)
 		if err != nil {
 			return git.Repo{}, "", "", err
 		}

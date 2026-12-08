@@ -2,7 +2,6 @@ package main
 
 import (
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -35,6 +34,7 @@ type prActs struct {
 type prMerge struct {
 	open         bool
 	pane, remote string
+	dir          string // a project's additional directory, "" for the pane's
 	slug         string
 	pr           proto.PullRequest
 	page         *prPage // the page it was asked from, nil for the list
@@ -63,16 +63,17 @@ func mergeLabel(method string) string {
 	return locales.PrsMethodMerge()
 }
 
-// prAct does op to a pull request of a pane's repository's remote, then
+// prAct does op to a pull request of a pane's repository's remote, or of
+// dir's, a project's additional directory, then
 // shows what came of it: on the page it was done from, the state read
 // after it and the pull request read anew, and the list read anew.
-func (a *App) prAct(pane, remote string, pr proto.PullRequest, g *prPage, p proto.PRActionParams) {
+func (a *App) prAct(pane, dir, remote string, pr proto.PullRequest, g *prPage, p proto.PRActionParams) {
 	cl := a.hostOf(pane).cl
 	if cl == nil {
 		a.toast(locales.HostNotConnected(a.hostOf(pane).label()))
 		return
 	}
-	p.Pane, p.Remote, p.Number = pane, remote, pr.Number
+	p.Pane, p.Dir, p.Remote, p.Number = pane, dir, remote, pr.Number
 	if g != nil {
 		if g.acts.busy != "" {
 			return
@@ -104,7 +105,7 @@ func (a *App) prAct(pane, remote string, pr proto.PullRequest, g *prPage, p prot
 			}
 			// The list, of open pull requests, shows what changed as it
 			// comes back to it.
-			a.side.pulls.fetched = time.Time{}
+			a.side.pulls.stale(a.hostOf(pane), dir)
 			if g != nil && a.side.pulls.page == g {
 				a.fetchPRPage(g)
 				if res.State != nil {
@@ -124,7 +125,7 @@ func (a *App) fetchPRActs(g *prPage) {
 	g.acts.of = g.gen
 	g.acts.gen++
 	gen := g.acts.gen
-	p := proto.PRActionParams{Pane: g.pane, Remote: g.remote, Number: g.pr.Number}
+	p := proto.PRActionParams{Pane: g.pane, Dir: g.dir, Remote: g.remote, Number: g.pr.Number}
 	go func() {
 		var res proto.PRActionResult
 		err := cl.Call("pr.action", p, &res)
@@ -141,8 +142,8 @@ func (a *App) fetchPRActs(g *prPage) {
 
 // askMerge opens the merge's dialog, which reads, unless st has it, what
 // the merge depends on.
-func (a *App) askMerge(pane, remote, slug string, pr proto.PullRequest, g *prPage, st *proto.PRActions) {
-	m := &prMerge{open: true, pane: pane, remote: remote, slug: slug, pr: pr, page: g, st: st, method: a.defaultMerge(slug, nil)}
+func (a *App) askMerge(pane, dir, remote, slug string, pr proto.PullRequest, g *prPage, st *proto.PRActions) {
+	m := &prMerge{open: true, pane: pane, dir: dir, remote: remote, slug: slug, pr: pr, page: g, st: st, method: a.defaultMerge(slug, nil)}
 	a.prMerge = m
 	if st != nil {
 		m.method = a.defaultMerge(slug, st.Methods)
@@ -153,7 +154,7 @@ func (a *App) askMerge(pane, remote, slug string, pr proto.PullRequest, g *prPag
 		m.err = locales.HostNotConnected(a.hostOf(pane).label())
 		return
 	}
-	p := proto.PRActionParams{Pane: pane, Remote: remote, Number: pr.Number}
+	p := proto.PRActionParams{Pane: pane, Dir: dir, Remote: remote, Number: pr.Number}
 	go func() {
 		var res proto.PRActionResult
 		err := cl.Call("pr.action", p, &res)
@@ -284,7 +285,7 @@ func (a *App) prMergeView(c *ui.Context, pal *palette) {
 		if g != nil && a.side.pulls.page != g {
 			g = nil
 		}
-		a.prAct(m.pane, m.remote, m.pr, g, proto.PRActionParams{Op: op, Method: m.method, DeleteBranch: m.deleteBranch, Head: m.st.HeadOID})
+		a.prAct(m.pane, m.dir, m.remote, m.pr, g, proto.PRActionParams{Op: op, Method: m.method, DeleteBranch: m.deleteBranch, Head: m.st.HeadOID})
 	}
 	if !m.open {
 		a.prMerge = nil
@@ -316,8 +317,8 @@ func (a *App) setMergeDefault(slug, method string) {
 }
 
 // askPRAct asks before op, which is no undoing, or not at once.
-func (a *App) askPRAct(pane, remote string, pr proto.PullRequest, g *prPage, op string, st *proto.PRActions) {
-	run := func() { a.prAct(pane, remote, pr, g, proto.PRActionParams{Op: op}) }
+func (a *App) askPRAct(pane, dir, remote string, pr proto.PullRequest, g *prPage, op string, st *proto.PRActions) {
+	run := func() { a.prAct(pane, dir, remote, pr, g, proto.PRActionParams{Op: op}) }
 	cf := &confirmation{open: true, run: run}
 	switch op {
 	case proto.PRActClose:
@@ -334,7 +335,7 @@ func (a *App) askPRAct(pane, remote string, pr proto.PullRequest, g *prPage, op 
 		}
 		cf.title, cf.detail, cf.action = locales.PrsApproveTitle(pr.Number), locales.PrsApproveDetail(), locales.PrsApproveRuns(n)
 		// Only the runs of the commits looked at.
-		cf.run = func() { a.prAct(pane, remote, pr, g, proto.PRActionParams{Op: op, Head: head}) }
+		cf.run = func() { a.prAct(pane, dir, remote, pr, g, proto.PRActionParams{Op: op, Head: head}) }
 	default:
 		run()
 		return
@@ -354,7 +355,7 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 		return
 	}
 	pr := g.pr
-	act := func(op string) { a.askPRAct(g.pane, g.remote, pr, g, op, st) }
+	act := func(op string) { a.askPRAct(g.pane, g.dir, g.remote, pr, g, op, st) }
 	ui.Row(c.Key("acts")).Gap(6).AlignItems(ui.Center).Wrap().Margin(2, 0, 0, 0).Children(func() {
 		note := ""
 		if st.State == "OPEN" {
@@ -390,7 +391,7 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 		}
 		if op != "" && sizedButton(c, "main", label, "", op == proto.PRActMerge || op == proto.PRActReady, 26, 6, pal) && g.acts.busy == "" {
 			if op == proto.PRActMerge {
-				a.askMerge(g.pane, g.remote, g.repoSlug(), pr, g, st)
+				a.askMerge(g.pane, g.dir, g.remote, g.repoSlug(), pr, g, st)
 			} else {
 				act(op)
 			}
@@ -406,11 +407,11 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 			}
 			a.prActionItems(m, st, op, func(o string) {
 				if o == proto.PRActMerge || o == proto.PRActAutoMerge {
-					a.askMerge(g.pane, g.remote, g.repoSlug(), pr, g, st)
+					a.askMerge(g.pane, g.dir, g.remote, g.repoSlug(), pr, g, st)
 					return
 				}
 				if o == proto.PRActUpdateBranch+"/rebase" {
-					a.prAct(g.pane, g.remote, pr, g, proto.PRActionParams{Op: proto.PRActUpdateBranch, Method: github.MethodRebase})
+					a.prAct(g.pane, g.dir, g.remote, pr, g, proto.PRActionParams{Op: proto.PRActUpdateBranch, Method: github.MethodRebase})
 					return
 				}
 				act(o)
@@ -488,11 +489,11 @@ func (a *App) prActionItems(m *ui.Menu, st *proto.PRActions, main string, act fu
 // pullRowActions are a list row's actions, in its menu: of an open pull
 // request, as the list knows it, which GitHub refuses of those the user
 // may not do. Merge reads the rest in its dialog.
-func (a *App) pullRowActions(m *ui.Menu, pane *proto.Pane, remote, slug string, pr proto.PullRequest) {
-	act := func(op string) { a.askPRAct(pane.ID, remote, pr, nil, op, nil) }
+func (a *App) pullRowActions(m *ui.Menu, pane *proto.Pane, dir, remote, slug string, pr proto.PullRequest) {
+	act := func(op string) { a.askPRAct(pane.ID, dir, remote, pr, nil, op, nil) }
 	m.Separator()
 	if !pr.Draft && m.Item(locales.PrsMergeMenu()).Chosen() {
-		a.askMerge(pane.ID, remote, slug, pr, nil, nil)
+		a.askMerge(pane.ID, dir, remote, slug, pr, nil, nil)
 	}
 	if m.Item(locales.PrsUpdateBranch()).Chosen() {
 		act(proto.PRActUpdateBranch)

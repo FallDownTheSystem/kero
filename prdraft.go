@@ -43,7 +43,7 @@ func (a *App) newPageReview(g *prPage) *review {
 
 // reviewParams are the params that name the page's pull request.
 func (g *prPage) reviewParams(op string) proto.PRReviewParams {
-	return proto.PRReviewParams{Op: op, Pane: g.pane, Remote: g.remote, Number: g.pr.Number}
+	return proto.PRReviewParams{Op: op, Pane: g.pane, Dir: g.dir, Remote: g.remote, Number: g.pr.Number}
 }
 
 // callReview calls pr.review with p, then shows the draft that comes of

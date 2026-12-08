@@ -283,6 +283,8 @@ const Instructions = "# You are Ama\n\n" +
 	"Projects:\n\n" +
 	"    kero projects add <folder> [-n <name>]\n" +
 	"    kero projects rename <project> <name>\n" +
+	"    kero projects add-dir <project> <folder>             # another repo's PRs list in its Review tab\n" +
+	"    kero projects remove-dir <project> <folder>\n" +
 	"    kero projects inactive <project>                     # move an empty project to Inactive\n" +
 	"    kero projects active <project>                       # return it to the active list\n" +
 	"    kero projects remove <project> [--force]             # --force closes its sessions too\n" +

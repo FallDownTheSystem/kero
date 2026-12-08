@@ -357,6 +357,8 @@ kero -H devbox daemon update     # 将那里的 Kero 更新到本机的版本
 kero ls -p api --status waiting                # 按状态列出项目的会话
 kero projects add ~/code/api -n api            # 打印其 id
 kero projects rename api backend
+kero projects add-dir api ~/code/sdk           # 其拉取请求也列在 api 的评审标签页中
+kero projects remove-dir api ~/code/sdk
 kero projects remove backend --force           # 其会话也会关闭
 kero move <session> <project>
 kero close --all -p api --status idle,exited --dry-run   # 查看将关闭哪些

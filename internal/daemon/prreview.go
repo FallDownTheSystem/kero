@@ -327,7 +327,7 @@ func (d *Daemon) prReview(p proto.PRReviewParams) (*proto.PRReviewDraft, error) 
 func (d *Daemon) prThread(p proto.PRThreadParams) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	t, err := d.reviewTargetOf(ctx, proto.PRReviewParams{Pane: p.Pane, Remote: p.Remote, Number: p.Number})
+	t, err := d.reviewTargetOf(ctx, proto.PRReviewParams{Pane: p.Pane, Dir: p.Dir, Remote: p.Remote, Number: p.Number})
 	if err != nil {
 		return err
 	}

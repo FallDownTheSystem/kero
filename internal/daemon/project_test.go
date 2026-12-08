@@ -86,7 +86,7 @@ func TestProjectCreateMatchesFolderPickerPackages(t *testing.T) {
 				if (err != nil) != wantErr {
 					t.Fatalf("project.create(%q) = %+v, %v, want error %t", link, got, err, wantErr)
 				}
-				if !wantErr && got != first {
+				if !wantErr && !sameProject(got, first) {
 					t.Errorf("symlink project = %+v, want %+v", got, first)
 				}
 				if wantErr && len(d.state().Projects) != 0 {
@@ -117,11 +117,11 @@ func TestProjectCreateReusesDirectoryAliases(t *testing.T) {
 	}
 	for _, alias := range []string{dir, dir + string(os.PathSeparator), link} {
 		got, err := createProject(t, d, proto.ProjectParams{Dir: alias})
-		if err != nil || got != first {
+		if err != nil || !sameProject(got, first) {
 			t.Errorf("project.create(%q) = %+v, %v, want %+v", alias, got, err, first)
 		}
 	}
-	if got := d.state().Projects; !slices.Equal(got, []proto.Project{first}) {
+	if got := d.state().Projects; !slices.EqualFunc(got, []proto.Project{first}, sameProject) {
 		t.Errorf("projects after aliases = %+v, want [%+v]", got, first)
 	}
 }
@@ -258,7 +258,7 @@ func TestProjectCreateReusesDirectoryCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := createProject(t, d, proto.ProjectParams{Dir: alias})
-	if err != nil || got != first {
+	if err != nil || !sameProject(got, first) {
 		t.Errorf("project.create(%q) = %+v, %v, want %+v", alias, got, err, first)
 	}
 }
@@ -281,7 +281,7 @@ func TestProjectCreatePersists(t *testing.T) {
 	restored := &Daemon{dir: d.dir}
 	restored.viewed.Store(new(string))
 	restored.restore()
-	if got := restored.state().Projects; !slices.Equal(got, []proto.Project{first}) {
+	if got := restored.state().Projects; !slices.EqualFunc(got, []proto.Project{first}, sameProject) {
 		t.Errorf("restored projects = %+v, want [%+v]", got, first)
 	}
 }

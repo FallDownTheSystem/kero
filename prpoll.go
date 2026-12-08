@@ -35,10 +35,12 @@ func (a *App) watchPulls() {
 }
 
 // polled is a repository's open pull requests, as one of a project's
-// folders on a host listed them.
+// folders on a host listed them: its own, or extra, an additional
+// directory of it.
 type polled struct {
 	h       *host
 	project string
+	extra   string
 	res     proto.PRList
 }
 
@@ -48,18 +50,27 @@ func (a *App) pollPulls() {
 		return
 	}
 	type job struct {
-		h            *host
-		project, dir string
+		h                   *host
+		project, dir, extra string
 	}
 	var jobs []job
 	asked := map[string]bool{}
 	for _, p := range a.st.Projects {
 		h := a.hostOf(p.ID)
-		if h == nil || h.cl == nil || p.Dir == "" || asked[h.name+"|"+p.Dir] {
+		if h == nil || h.cl == nil {
 			continue
 		}
-		asked[h.name+"|"+p.Dir] = true
-		jobs = append(jobs, job{h, p.ID, p.Dir})
+		for i, dir := range append([]string{p.Dir}, p.Dirs...) {
+			if dir == "" || asked[h.name+"|"+dir] {
+				continue
+			}
+			asked[h.name+"|"+dir] = true
+			extra := ""
+			if i > 0 {
+				extra = dir
+			}
+			jobs = append(jobs, job{h, p.ID, dir, extra})
+		}
 	}
 	if len(jobs) == 0 {
 		return
@@ -76,7 +87,7 @@ func (a *App) pollPulls() {
 			if err := j.h.cl.Call("pr.list", proto.PRListParams{Dir: j.dir, Filter: filter, Viewer: all}, &res); err != nil || res.Error != "" {
 				continue
 			}
-			got = append(got, polled{j.h, j.project, res})
+			got = append(got, polled{j.h, j.project, j.extra, res})
 		}
 		a.update(func() {
 			a.poll.busy = false
@@ -129,15 +140,16 @@ func (a *App) notifyPull(g polled, slug string, pr proto.PullRequest, all bool) 
 	remote := g.res.Remote
 	showNote(mygo.NotificationOptions{ID: "pr/" + g.h.name + "/" + slug + "/" + strconv.Itoa(pr.Number), Title: title, Body: body, Silent: !a.set.NotifySound}, func() {
 		a.update(func() {
-			a.showPull(g.project, remote, slug, pr)
+			a.showPull(g.project, g.extra, remote, slug, pr)
 			a.showWindow()
 		})
 	})
 }
 
-// showPull shows a pull request in the Review view of a session of its
-// project, the one shown last; else its page opens on GitHub.
-func (a *App) showPull(project, remote, slug string, pr proto.PullRequest) {
+// showPull shows a pull request, of dir's repository when set, in the
+// Review view of a session of its project, the one shown last; else its
+// page opens on GitHub.
+func (a *App) showPull(project, dir, remote, slug string, pr proto.PullRequest) {
 	var s *proto.Session
 	if cur := a.session(a.selected); cur != nil && cur.Project == project {
 		s = cur
@@ -158,5 +170,5 @@ func (a *App) showPull(project, remote, slug string, pr proto.PullRequest) {
 	}
 	a.selectSession(s.ID)
 	a.showTab(sideReview)
-	a.openPRPage(pane, remote, slug, pr)
+	a.openPRPage(pane, dir, remote, slug, pr)
 }

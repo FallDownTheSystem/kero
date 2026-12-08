@@ -61,7 +61,7 @@ func (a *App) callGuide(g *prPage, p proto.PRGuideParams) {
 	if cl == nil {
 		return
 	}
-	p.Pane, p.Remote, p.Number = g.pane, g.remote, g.pr.Number
+	p.Pane, p.Dir, p.Remote, p.Number = g.pane, g.dir, g.remote, g.pr.Number
 	go func() {
 		var gd *proto.PRGuide
 		err := cl.Call("pr.guide", p, &gd)
@@ -84,7 +84,7 @@ func (a *App) callGuide(g *prPage, p proto.PRGuideParams) {
 // a worktree of the pull request, as a review's does, with the guide's
 // prompt.
 func (a *App) askGuide(s *proto.Session, pane *proto.Pane, g *prPage) {
-	a.askReview(s, pane, g.remote, g.slug, g.pr, reviewWorktree)
+	a.askReview(s, pane, g.dir, g.remote, g.slug, g.pr, reviewWorktree)
 	w := a.prReview
 	tpl := a.guidePrompt()
 	w.guide, w.template = true, tpl

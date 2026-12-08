@@ -444,8 +444,15 @@ func newID() string {
 	return string(b[:])
 }
 
+// sameProject tells whether two projects are alike in every field.
+func sameProject(a, b proto.Project) bool {
+	return a.ID == b.ID && a.Name == b.Name && a.Dir == b.Dir && a.EmptySince == b.EmptySince &&
+		a.Inactive == b.Inactive && slices.Equal(a.Dirs, b.Dirs)
+}
+
 // projectFor returns the project a new session goes in: the one named, or
-// the one whose directory holds dir, or a new one for dir's repository.
+// the one whose directory, or additional directory, holds dir, or a new
+// one for dir's repository.
 // d.mu is held.
 func (d *Daemon) projectFor(ref, dir string) string {
 	if ref != "" {
@@ -464,10 +471,19 @@ func (d *Daemon) projectFor(ref, dir string) string {
 		}
 		dir = proto.Home()
 	}
+	// The longest directory holding dir wins, of the projects' own and
+	// their additional ones; of two alike, a project's own.
 	best, bestLen := "", -1
 	for _, p := range d.projects {
 		if p.Dir != "" && proto.Within(dir, p.Dir) && len(p.Dir) > bestLen {
 			best, bestLen = p.ID, len(p.Dir)
+		}
+	}
+	for _, p := range d.projects {
+		for _, extra := range p.Dirs {
+			if proto.Within(dir, extra) && len(extra) > bestLen {
+				best, bestLen = p.ID, len(extra)
+			}
 		}
 	}
 	if best != "" {
@@ -554,6 +570,52 @@ func (d *Daemon) setProjectInactive(p proto.ProjectInactiveParams, now int64) (b
 	}
 	d.changed() // channel sends alone: safe under d.mu
 	return true, nil
+}
+
+// projectDir adds an additional directory to a project (add), or removes
+// one, and returns the project. One added again, or the project's own,
+// leaves it as it was; a removal matches by path alone, as the directory
+// may be gone.
+func (d *Daemon) projectDir(p proto.ProjectParams, add bool) (proto.Project, error) {
+	if p.Dir == "" {
+		return proto.Project{}, errors.New("no directory")
+	}
+	// A removal resolves the path as an addition does, but without the
+	// disk, as the directory may be gone.
+	dir := expandHome(p.Dir)
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if add {
+		var err error
+		if dir, err = d.cleanDir(p.Dir); err != nil {
+			return proto.Project{}, err
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := slices.IndexFunc(d.projects, func(pr proto.Project) bool { return pr.ID == p.ID })
+	if i < 0 {
+		return proto.Project{}, fmt.Errorf("no project %s", p.ID)
+	}
+	pr := &d.projects[i]
+	same := func(s string) bool { return samePath(s, dir) }
+	switch {
+	case add && (pr.Dir != "" && same(pr.Dir) || slices.ContainsFunc(pr.Dirs, same)):
+		return *pr, nil
+	case add:
+		// A new slice: the states sent already share the old one.
+		pr.Dirs = append(slices.Clip(pr.Dirs), dir)
+	case !slices.ContainsFunc(pr.Dirs, same):
+		return proto.Project{}, fmt.Errorf("project %s has no additional directory %s", pr.Name, dir)
+	default:
+		pr.Dirs = slices.DeleteFunc(slices.Clone(pr.Dirs), same)
+		if len(pr.Dirs) == 0 {
+			pr.Dirs = nil
+		}
+	}
+	d.changed() // channel sends alone: safe under d.mu
+	return *pr, nil
 }
 
 // projectHasSessionsLocked tells whether a session is of the project; d.mu

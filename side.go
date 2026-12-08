@@ -1773,9 +1773,13 @@ func (a *App) fetchFile(sf *sideFile, known string) {
 		return
 	}
 	sf.busy = true
+	p := proto.GitParams{Pane: sf.pane, Base: sf.base, Path: sf.f.Path, OldPath: sf.f.OldPath, Known: known, From: sf.f.From, To: sf.f.To}
+	if sf.pr != nil {
+		p.Dir = sf.pr.dir // its pull request's repository
+	}
 	go func() {
 		var t proto.GitText
-		err := cl.Call("git.file", proto.GitParams{Pane: sf.pane, Base: sf.base, Path: sf.f.Path, OldPath: sf.f.OldPath, Known: known, From: sf.f.From, To: sf.f.To}, &t)
+		err := cl.Call("git.file", p, &t)
 		a.update(func() {
 			sf.busy = false
 			if err != nil {

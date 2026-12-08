@@ -180,7 +180,7 @@ func (a *App) reviewAgentRow(c *ui.Context, pal *palette, s *proto.Session, pane
 	pr, listed := listedPR(res, ra.number)
 	title := pr.Title
 	if !listed {
-		if dr, ok := a.side.pulls.drafts[ra.number]; ok && dr.Title != "" {
+		if dr, ok := a.side.pulls.drafts[draftsKey(a.hostOf(pane.ID), slug)][ra.number]; ok && dr.Title != "" {
 			title = dr.Title
 		} else if ra.session != nil {
 			title = ra.session.DisplayName(a.set.SessionName)
@@ -197,7 +197,7 @@ func (a *App) reviewAgentRow(c *ui.Context, pal *palette, s *proto.Session, pane
 		case ra.session != nil:
 			a.selectSession(ra.session.ID)
 		case listed:
-			a.openPRPage(pane, res.Remote, slug, pr)
+			a.openPRPage(pane, "", res.Remote, slug, pr)
 		}
 	}
 	detail, strong := "", false
@@ -264,7 +264,7 @@ func (a *App) reviewAgentMenu(m *ui.Menu, s *proto.Session, pane *proto.Pane, re
 		}
 	}
 	if m.Item(locales.PrsOpenPage()).Disabled(!listed).Chosen() {
-		a.openPRPage(pane, res.Remote, slug, pr)
+		a.openPRPage(pane, "", res.Remote, slug, pr)
 	}
 	if m.Item(locales.PrsOpen()).Disabled(!listed).Chosen() {
 		openURL(pr.URL)
@@ -278,7 +278,7 @@ func (a *App) reviewAgentMenu(m *ui.Menu, s *proto.Session, pane *proto.Pane, re
 		return
 	}
 	if m.Item(locales.PrsReviewAgain()).Disabled(!listed).Chosen() {
-		a.askReview(s, pane, res.Remote, slug, pr, reviewWorktree)
+		a.askReview(s, pane, "", res.Remote, slug, pr, reviewWorktree)
 	}
 	if m.Item(locales.PrsRemoveWorktreeItem()).Chosen() {
 		a.askRemoveReviewWorktree(pane.ID, ra)

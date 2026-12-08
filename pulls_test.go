@@ -870,7 +870,7 @@ func TestPullsPoll(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-asked
-		return a.pullsPolled([]polled{{a.local(), "p1", res}}, true)
+		return a.pullsPolled([]polled{{a.local(), "p1", "", res}}, true)
 	}
 	if f := run(); len(f) != 0 {
 		t.Errorf("the first poll notified of %+v", f)

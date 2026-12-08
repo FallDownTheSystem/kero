@@ -79,6 +79,12 @@ kero new -p my-app       # 按名称在某个项目中新建会话
 
 <a id="inactive-projects"></a>
 
+<a id="additional-directories"></a>
+
+### 附加目录
+
+项目可以包含你从它自己的文件夹出发处理的其他仓库，例如在主仓库中借助其技能和 `AGENTS.md` 修改的库或服务。项目右键菜单中的 **添加目录…** 添加一个，**移除目录** 将其移除；在 shell 中用 `kero projects add-dir my-app ~/code/sdk` 和 `kero projects remove-dir my-app ~/code/sdk` 也可以。会话仍从项目自己的文件夹开始，但在附加目录中开始的会话会归入该项目，[评审标签页](./pull-requests.md#the-review-tab)也会列出附加目录的拉取请求。
+
 ### 不活跃项目
 
 关闭最后一个会话后，项目仍在活跃项目列表中。只有在连续**超过七天**没有会话时，Kero 才会将项目移到边栏的“不活跃”分组。该分组默认折叠。如果首次升级到支持此功能的版本时，项目就已经没有会话，则从升级时开始计时。

@@ -370,6 +370,12 @@ Usage:
                                 add a project of a folder, printing its id
                                 (the one there is, if any)
   kero projects rename <project> <name>
+  kero projects add-dir <project> <dir>
+                                add another repository's folder to a
+                                project: its pull requests list in the
+                                project's Review tab
+  kero projects remove-dir <project> <dir>
+                                take an additional folder out of it
   kero projects remove <project> [--force]
                                 remove a project from the sidebar; --force
                                 when it has sessions, which close
@@ -735,8 +741,8 @@ func run(args []string, host string) error {
 		return moveSession(c, st, args)
 
 	case "projects":
-		if len(args) > 0 && slices.Contains([]string{"add", "rename", "inactive", "active", "remove", "rm", "close"}, args[0]) {
-			return projectsCmd(c, st, args[0], args[1:])
+		if ok, err := projectsWithArgs(c, st, args); ok {
+			return err
 		}
 		f, err := parse(args, nil, map[string]string{"json": "json"})
 		if err != nil {

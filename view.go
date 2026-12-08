@@ -599,6 +599,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, n *int) {
 		if m.Item(locales.SessionRename()).Disabled(id == "").Chosen() {
 			a.startProjectRename(id)
 		}
+		a.projectDirItems(m, g.host, g.project)
 		a.projectMenu(m, g)
 		m.Separator()
 		// A remote group's menu has its host's, as the host has no header.

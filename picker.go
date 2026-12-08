@@ -28,6 +28,9 @@ type folderPicker struct {
 	hidden bool
 	scroll ui.ScrollState
 	reveal bool // the chosen folder scrolls into view, once
+	// add, set, takes the folder chosen in place of opening a project
+	// there, as a project's additional directory does, of this host alone.
+	add func(dir string)
 }
 
 // pickerItem is a folder the picker offers.
@@ -130,17 +133,21 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 	items := a.pickerItems()
 	p.index = min(max(p.index, 0), max(len(items)-1, 0))
 	var goTo, openDir string
+	title := locales.PickerTitle(h.label())
+	if p.add != nil {
+		title = locales.ProjectAddDirOn(h.label())
+	}
 	ui.DialogBase(c.Key("picker"), &p.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay).Justify(ui.Start).Padding(84, 0, 0, 0)
 		floating(panel.Width(600).MaxHeight(500).Radius(14).Background(pal.popover), pal).Clip().
-			Label(locales.PickerTitle(h.label()))
+			Label(title)
 		ui.Row(c).Height(42).Shrink(0).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, hostIcon).Size(14, 14).TextColor(pal.hostColor(h))
 			// The machine it lists, which any other can take the place of.
-			if len(a.hosts) > 1 {
+			if len(a.hosts) > 1 && p.add == nil {
 				a.pickerHosts(c, pal, h)
 			} else {
-				ui.Text(c, locales.PickerTitle(h.label())).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(0)
+				ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(0)
 			}
 			if p.list != nil {
 				ui.Text(c, h.shortDir(p.list.Dir)).FontSize(12.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
@@ -235,6 +242,9 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 		})
 	})
 	switch {
+	case openDir != "" && p.add != nil:
+		p.open = false
+		p.add(openDir)
 	case openDir != "":
 		p.open = false
 		a.openProjectAt(h, openDir)

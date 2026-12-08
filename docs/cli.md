@@ -360,6 +360,8 @@ What the sidebar, its menus and Settings do, these commands do from a shell. [Am
 kero ls -p api --status waiting                # a project's sessions, in these statuses
 kero projects add ~/code/api -n api            # prints its id
 kero projects rename api backend
+kero projects add-dir api ~/code/sdk           # its pull requests list in api's Review tab
+kero projects remove-dir api ~/code/sdk
 kero projects remove backend --force           # its sessions close too
 kero move <session> <project>
 kero close --all -p api --status idle,exited --dry-run   # which would close

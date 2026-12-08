@@ -173,6 +173,11 @@ type Project struct {
 	// Inactive is a project the user put among the inactive ones; its
 	// first session takes it out again.
 	Inactive bool `json:"inactive,omitempty"`
+	// Dirs are the project's additional directories, absolute, of its
+	// host, in the order added: other repositories the project works on
+	// from Dir's, whose pull requests the Review tab lists too. kerod
+	// replaces the slice on a change, never writes into it.
+	Dirs []string `json:"dirs,omitempty"`
 }
 
 // IsInactive reports the project's effective sidebar section. An unknown clock
@@ -1305,6 +1310,9 @@ type (
 		Session string `json:"session"`
 		Away    bool   `json:"away,omitempty"`
 	}
+	// ProjectParams name a project (ID), its name, and a directory: the
+	// project's own (project.create), or an additional one
+	// (project.addDir, project.removeDir).
 	ProjectParams struct {
 		ID   string `json:"id,omitempty"`
 		Name string `json:"name,omitempty"`
@@ -1343,7 +1351,9 @@ type (
 		To   string `json:"to,omitempty"`
 		// Dir is a folder of the repository to ask of in place of a
 		// pane, for git.branches and git.worktrees: a project with no
-		// session has no pane.
+		// session has no pane; and, for base "rev", of a pull request's
+		// repository, which wins over Pane's (a project's additional
+		// directory).
 		Dir string `json:"dir,omitempty"`
 	}
 	// GitChanges are the files changed since a base.

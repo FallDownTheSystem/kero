@@ -27,8 +27,9 @@ import (
 // sideReview is the Review view's id, as prefs.Side holds it.
 const sideReview = "review"
 
-// pullsState is the Review view's.
-type pullsState struct {
+// pullsList is a list of pull requests, of the pane's repository or of
+// a project's additional directory's.
+type pullsList struct {
 	// key is the repository and the list asked for (pullsKey), res what
 	// came of it and err why nothing did; gen tells the fetch asked for
 	// last from those still under way.
@@ -38,16 +39,24 @@ type pullsState struct {
 	busy    bool
 	fetched time.Time
 	gen     int
-	filter  string // github.Filter*
 	remote  string // the remote asked for, "" for the branch's push remote
+}
+
+// pullsState is the Review view's: the pane's repository's list, and the
+// sections of its project's additional directories under it.
+type pullsState struct {
+	pullsList
+	filter string // github.Filter*, of every list
+	// sections are the lists of the additional directories, by
+	// sectionKey.
+	sections map[string]*pullsList
 	// cache is each list fetched, by its key, which shows at once as the
 	// tab comes back to it, while it is fetched anew.
 	cache map[string]pullsCached
 	list  ui.ListState
-	// drafts are the draft reviews of the list's repository, by their
-	// pull requests' numbers, of draftsKey's host and repository.
-	drafts    map[int]proto.PRReviewDraft
-	draftsKey string
+	// drafts are the draft reviews of the lists' repositories, by
+	// draftsKey, then by their pull requests' numbers.
+	drafts map[string]map[int]proto.PRReviewDraft
 	// worktrees are the review worktrees of the list's repository, of
 	// worktreesKey's host and repository, as worktreesPane's kerod listed
 	// them (reviewagents.go).
@@ -68,13 +77,43 @@ type pullsCached struct {
 
 // use makes key the list shown: as last fetched, if it ever was, which
 // a fetch under way for another list no longer replaces.
-func (ps *pullsState) use(key string) {
-	if ps.key == key {
+func (l *pullsList) use(key string, cache map[string]pullsCached) {
+	if l.key == key {
 		return
 	}
-	e := ps.cache[key]
-	ps.key, ps.res, ps.fetched, ps.err, ps.busy = key, e.res, e.fetched, "", false
-	ps.gen++
+	e := cache[key]
+	l.key, l.res, l.fetched, l.err, l.busy = key, e.res, e.fetched, "", false
+	l.gen++
+}
+
+// sectionKey names an additional directory's section, of a host.
+func sectionKey(h *host, dir string) string { return h.name + "\x00" + dir }
+
+// draftsKey names a repository's draft reviews, of a host.
+func draftsKey(h *host, slug string) string { return h.name + "\x00" + strings.ToLower(slug) }
+
+// section returns the list of an additional directory, made the first
+// time.
+func (ps *pullsState) section(h *host, dir string) *pullsList {
+	if ps.sections == nil {
+		ps.sections = map[string]*pullsList{}
+	}
+	l := ps.sections[sectionKey(h, dir)]
+	if l == nil {
+		l = &pullsList{}
+		ps.sections[sectionKey(h, dir)] = l
+	}
+	return l
+}
+
+// stale has the list of dir, "" for the pane's, fetched anew as the tab
+// shows it next.
+func (ps *pullsState) stale(h *host, dir string) {
+	if dir == "" {
+		ps.fetched = time.Time{}
+	} else if l := ps.sections[sectionKey(h, dir)]; l != nil {
+		l.fetched = time.Time{}
+	}
 }
 
 // prForm is a pull request being made, of a pane's branch.
@@ -165,6 +204,21 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 		a.fetchPulls(pane, key)
 	}
 	res := ps.res
+	// The project's additional directories, each a section under the
+	// pane's list, fetched as it is.
+	var dirs []string
+	if p := a.project(s.Project); p != nil {
+		dirs = p.Dirs
+	}
+	sectionKeys := map[string]string{}
+	for _, dir := range dirs {
+		l := ps.section(h, dir)
+		k := pullsKey(h, dir, l.remote, ps.filter)
+		sectionKeys[dir] = k
+		if l.key != k || !l.busy && c.Now().Sub(l.fetched) > pullsRefresh {
+			a.fetchSection(h, dir, k)
+		}
+	}
 
 	ui.Column(c.Key("pulls-bar")).Shrink(0).Padding(2, 12, 8, 12).Gap(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Height(28).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -173,11 +227,16 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 			if room.H == 0 {
 				c.Invalidate()
 			}
-			slot.Children(func() { a.repoButton(c, pal, res, max(28, room.W)) })
+			slot.Children(func() { a.repoButton(c, pal, s, res, max(28, room.W)) })
 			if ps.busy {
 				ui.Spinner(c).Size(12, 12).Margin(0, 4, 0, 0)
 			}
-			iconButton(c, "refresh", reloadIcon, locales.PrsRefresh(), pal, func() { a.fetchPulls(pane, key) })
+			iconButton(c, "refresh", reloadIcon, locales.PrsRefresh(), pal, func() {
+				a.fetchPulls(pane, key)
+				for dir, k := range sectionKeys {
+					a.fetchSection(h, dir, k)
+				}
+			})
 			iconButton(c, "setup", gearIcon, locales.PrsSetup(), pal, func() {
 				if slug := pullsSlug(res); slug != "" {
 					a.openReviewSetup(slug)
@@ -197,6 +256,10 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 
 	if res != nil && res.Error == "" {
 		a.reviewAgentsView(c, pal, s, pane, res)
+	}
+	if len(dirs) > 0 {
+		a.pullsSections(c, pal, s, pane, dirs)
+		return
 	}
 	switch {
 	case ps.err != "" && res == nil:
@@ -220,7 +283,7 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 	ls := &ps.list
 	ls.Key = func(i int) any { return res.PRs[i].Number }
 	ui.List(c.Key("prs"), ls, len(res.PRs), func(i int) {
-		a.pullRow(c, pal, s, pane, res, res.PRs[i])
+		a.pullRow(c, pal, s, pane, "", res, res.PRs[i])
 	}).Grow(1).MinHeight(0).Padding(0, 6, 16, 6)
 }
 
@@ -264,8 +327,9 @@ func fitRepoLabel(label string, fits func(string) bool) string {
 }
 
 // repoButton is the repository the list is of, whose menu picks another
-// of the repository's remotes on GitHub.
-func (a *App) repoButton(c *ui.Context, pal *palette, res *proto.PRList, room float32) {
+// of the repository's remotes on GitHub, or adds a directory to the
+// session's project.
+func (a *App) repoButton(c *ui.Context, pal *palette, s *proto.Session, res *proto.PRList, room float32) {
 	ps := &a.side.pulls
 	label := pullsSlug(res)
 	if label == "" {
@@ -298,21 +362,24 @@ func (a *App) repoButton(c *ui.Context, pal *palette, res *proto.PRList, room fl
 		}
 	})
 	b.Menu(func(m *ui.Menu) {
-		if res == nil {
-			return
-		}
-		for _, r := range res.Repos {
-			if m.Item(r.Slug + " (" + r.Remote + ")").Checked(r.Remote == res.Remote).Chosen() {
-				ps.remote = r.Remote
-			}
-		}
-		m.Separator()
-		if m.Item(locales.PrsOpenRepo()).Chosen() {
+		if res != nil {
 			for _, r := range res.Repos {
-				if r.Remote == res.Remote {
-					openURL(r.URL + "/pulls")
+				if m.Item(r.Slug + " (" + r.Remote + ")").Checked(r.Remote == res.Remote).Chosen() {
+					ps.remote = r.Remote
 				}
 			}
+			m.Separator()
+			if m.Item(locales.PrsOpenRepo()).Chosen() {
+				for _, r := range res.Repos {
+					if r.Remote == res.Remote {
+						openURL(r.URL + "/pulls")
+					}
+				}
+			}
+			m.Separator()
+		}
+		if m.Item(locales.PrsAddDir()).Disabled(s.Project == "").Chosen() {
+			a.addProjectDir(a.hostOf(s.ID), s.Project)
 		}
 	})
 }
@@ -320,15 +387,31 @@ func (a *App) repoButton(c *ui.Context, pal *palette, res *proto.PRList, room fl
 // fetchPulls asks the pane's host for the list key names.
 func (a *App) fetchPulls(pane *proto.Pane, key string) {
 	ps := &a.side.pulls
-	cl := a.hostOf(pane.ID).cl
+	h := a.hostOf(pane.ID)
+	a.fetchList(h, &ps.pullsList, key, proto.PRListParams{Pane: pane.ID, Remote: ps.remote, Filter: ps.filter}, func(res *proto.PRList) {
+		a.fetchReviewWorktrees(h, pane.ID, pullsSlug(res))
+	})
+}
+
+// fetchSection asks h for the list of a project's additional directory.
+func (a *App) fetchSection(h *host, dir string, key string) {
+	ps := &a.side.pulls
+	l := ps.section(h, dir)
+	a.fetchList(h, l, key, proto.PRListParams{Dir: dir, Remote: l.remote, Filter: ps.filter}, nil)
+}
+
+// fetchList asks h for list l, as p names it by key, and its draft
+// reviews; then, once it came, runs then.
+func (a *App) fetchList(h *host, l *pullsList, key string, p proto.PRListParams, then func(res *proto.PRList)) {
+	ps := &a.side.pulls
+	cl := h.cl
 	if cl == nil {
 		return
 	}
-	ps.use(key)
-	ps.gen++
-	gen := ps.gen
-	ps.busy, ps.fetched = true, time.Now()
-	p := proto.PRListParams{Pane: pane.ID, Remote: ps.remote, Filter: ps.filter}
+	l.use(key, ps.cache)
+	l.gen++
+	gen := l.gen
+	l.busy, l.fetched = true, time.Now()
 	go func() {
 		var res proto.PRList
 		err := cl.Call("pr.list", p, &res)
@@ -339,17 +422,19 @@ func (a *App) fetchPulls(pane *proto.Pane, key string) {
 				}
 				ps.cache[key] = pullsCached{&res, time.Now()}
 			}
-			if ps.gen != gen {
+			if l.gen != gen {
 				return
 			}
-			ps.busy = false
+			l.busy = false
 			if err != nil {
-				ps.err = err.Error()
+				l.err = err.Error()
 				return
 			}
-			ps.res, ps.err = &res, ""
-			a.fetchDrafts(a.hostOf(p.Pane), pullsSlug(&res))
-			a.fetchReviewWorktrees(a.hostOf(p.Pane), p.Pane, pullsSlug(&res))
+			l.res, l.err = &res, ""
+			a.fetchDrafts(h, pullsSlug(&res))
+			if then != nil {
+				then(&res)
+			}
 		})
 	}()
 }
@@ -362,7 +447,7 @@ func (a *App) fetchDrafts(h *host, slug string) {
 	if h.cl == nil || slug == "" {
 		return
 	}
-	key := h.name + "\x00" + strings.ToLower(slug)
+	key := draftsKey(h, slug)
 	cl := h.cl
 	go func() {
 		var drs []proto.PRReviewDraft
@@ -371,10 +456,14 @@ func (a *App) fetchDrafts(h *host, slug string) {
 			if err != nil {
 				return
 			}
-			ps.drafts, ps.draftsKey = map[int]proto.PRReviewDraft{}, key
-			for _, dr := range drs {
-				ps.drafts[dr.Number] = dr
+			if ps.drafts == nil {
+				ps.drafts = map[string]map[int]proto.PRReviewDraft{}
 			}
+			byNumber := map[int]proto.PRReviewDraft{}
+			for _, dr := range drs {
+				byNumber[dr.Number] = dr
+			}
+			ps.drafts[key] = byNumber
 		})
 	}()
 }
@@ -384,11 +473,7 @@ func (a *App) fetchDrafts(h *host, slug string) {
 // summary, or its agent reviews; false for none. A draft whose comments
 // were all deleted marks nothing.
 func (a *App) listDraft(h *host, res *proto.PRList, number int) (proto.PRReviewDraft, bool) {
-	ps := &a.side.pulls
-	if ps.draftsKey != h.name+"\x00"+strings.ToLower(pullsSlug(res)) {
-		return proto.PRReviewDraft{}, false
-	}
-	dr, ok := ps.drafts[number]
+	dr, ok := a.side.pulls.drafts[draftsKey(h, pullsSlug(res))][number]
 	return dr, ok && (len(dr.Comments) > 0 || strings.TrimSpace(dr.Summary) != "" || a.reviewing(dr))
 }
 
@@ -432,7 +517,7 @@ func (a *App) draftAgent(dr proto.PRReviewDraft) *proto.Pane {
 // branches, its checks and its review, which a click opens on GitHub, with
 // Review, which has an agent review it; or, while it has a draft review,
 // the review's pill under them, and the row marked.
-func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, res *proto.PRList, pr proto.PullRequest) {
+func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, dir string, res *proto.PRList, pr proto.PullRequest) {
 	dr, drafted := a.listDraft(a.hostOf(pane.ID), res, pr.Number)
 	row := ui.Row(c).FillWidth().Padding(6, 6, 6, 6).Gap(8).AlignItems(ui.Center).Radius(6).Cursor(ui.CursorPointer).Tooltip(pr.URL)
 	switch {
@@ -447,7 +532,7 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 		})
 	}
 	slug := pullsSlug(res)
-	launch := func(mode string) { a.askReview(s, pane, res.Remote, slug, pr, mode) }
+	launch := func(mode string) { a.askReview(s, pane, dir, res.Remote, slug, pr, mode) }
 	agent, _ := a.prAgent(a.hostOf(pane.ID), slug, pr.Number)
 	row.ContextMenu(func(m *ui.Menu) {
 		if agent.session != nil {
@@ -457,10 +542,10 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 			}
 			m.Separator()
 		}
-		reviewItems(m, launch)
-		a.pullRowActions(m, pane, res.Remote, slug, pr)
+		reviewItems(m, dir, launch)
+		a.pullRowActions(m, pane, dir, res.Remote, slug, pr)
 		m.Separator()
-		checkoutItems(m, func(here bool) { a.checkoutPR(s, pane, res.Remote, pr, here) })
+		checkoutItems(m, a.hostOf(pane.ID), dir, func(here bool) { a.checkoutPR(s, pane, dir, res.Remote, pr, here) })
 		m.Separator()
 		if m.Item(locales.PrsOpen()).Chosen() {
 			openURL(pr.URL)
@@ -470,7 +555,7 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 		}
 	})
 	if row.Clicked() {
-		a.openPRPage(pane, res.Remote, slug, pr)
+		a.openPRPage(pane, dir, res.Remote, slug, pr)
 	}
 	row.Children(func() {
 		icon, col := prIcon, pal.accent
@@ -503,7 +588,7 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 		case agent.session != nil:
 			a.agentButton(c, pal, agent.session)
 		case !drafted:
-			a.reviewButton(c, pal, launch)
+			a.reviewButton(c, pal, dir, launch)
 		}
 	})
 }
@@ -579,12 +664,13 @@ const (
 )
 
 // reviewItems are the items of a menu that has an agent review a pull
-// request, in each place.
-func reviewItems(m *ui.Menu, launch func(mode string)) {
+// request, in each place: not the pane's agent for one of dir's, a
+// project's additional directory, as it works in another repository.
+func reviewItems(m *ui.Menu, dir string, launch func(mode string)) {
 	if m.Item(locales.PrsReviewWorktree()).Chosen() {
 		launch(reviewWorktree)
 	}
-	if m.Item(locales.PrsReviewHere()).Chosen() {
+	if dir == "" && m.Item(locales.PrsReviewHere()).Chosen() {
 		launch(reviewHere)
 	}
 	if m.Item(locales.PrsReviewSession()).Chosen() {
@@ -657,6 +743,7 @@ type prReview struct {
 	mode         string
 	session      string // the session the view is of, beside which a new one goes
 	pane         string
+	dir          string // a project's additional directory, "" for the pane's
 	remote, slug string
 	pr           proto.PullRequest
 	template     string
@@ -680,10 +767,13 @@ type prReview struct {
 const reviewExisting = "existing"
 
 // askReview opens the review's prompt, filled in, for the user to start.
-func (a *App) askReview(s *proto.Session, pane *proto.Pane, remote, slug string, pr proto.PullRequest, mode string) {
+func (a *App) askReview(s *proto.Session, pane *proto.Pane, dir, remote, slug string, pr proto.PullRequest, mode string) {
+	if dir != "" && mode == reviewHere {
+		mode = reviewWorktree
+	}
 	setup := a.reviewSetup(slug)
 	ticket := prTicket(pr)
-	w := &prReview{open: true, mode: mode, session: s.ID, pane: pane.ID, remote: remote, slug: slug, pr: pr,
+	w := &prReview{open: true, mode: mode, session: s.ID, pane: pane.ID, dir: dir, remote: remote, slug: slug, pr: pr,
 		template: setup.Prompt, ticket: ticket, asksTicket: strings.Contains(setup.Prompt, "{ticket}") && ticket == "",
 		prompt: fillReview(setup.Prompt, pr, ticket), where: reviewWorktree}
 	// A review of it already: its agent to go to, and its worktree to
@@ -715,6 +805,10 @@ func (a *App) prReviewView(c *ui.Context, pal *palette) {
 		floating(panel.Width(520).Padding(22).Gap(8).Radius(14).Background(pal.popover), pal).Label(title)
 		ui.Text(c, title).FontSize(15).FontWeight(650).TextColor(pal.text)
 		where := map[string]string{reviewWorktree: locales.PrsReviewWorktreeDetail(), reviewHere: locales.PrsReviewHereDetail(), reviewSession: locales.PrsReviewSessionDetail()}[w.mode]
+		if w.dir != "" {
+			short := a.hostOf(w.pane).shortDir(w.dir)
+			where = map[string]string{reviewWorktree: locales.PrsReviewWorktreeDirDetail(short), reviewSession: locales.PrsReviewSessionDirDetail(short)}[w.mode]
+		}
 		ui.Text(c, w.pr.Title).FontSize(13).FontWeight(550).TextColor(pal.textMuted).SingleLine().Ellipsis("…")
 		if w.where == reviewExisting {
 			where = locales.PrsReviewExistingDetail(a.hostOf(w.pane).shortDir(w.worktree))
@@ -813,10 +907,10 @@ func (a *App) startReview(w *prReview) {
 		if cl == nil {
 			return
 		}
-		var p any = proto.PRReviewParams{Op: "start", Pane: pane.ID, Remote: w.remote, Number: w.pr.Number, Agent: agent}
+		var p any = proto.PRReviewParams{Op: "start", Pane: pane.ID, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
 		method, failed := "pr.review", locales.PrsDraftFailed
 		if w.guide {
-			p = proto.PRGuideParams{Op: "start", Pane: pane.ID, Remote: w.remote, Number: w.pr.Number, Agent: agent}
+			p = proto.PRGuideParams{Op: "start", Pane: pane.ID, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
 			method, failed = "pr.guide", locales.PrsGuideFailed
 		}
 		go func() {
@@ -846,6 +940,9 @@ func (a *App) startReview(w *prReview) {
 		Name:    reviewName(w.pr),
 		Command: reviewArgs(setup.Command, prompt, w.pr, strings.TrimSpace(w.ticket)),
 		Review:  &proto.PRReviewRef{Slug: w.slug, Number: w.pr.Number}}
+	if w.dir != "" {
+		p.Dir = w.dir
+	}
 	// The new session works in the background, the user where they were:
 	// the list marks the pull request while its draft review is written,
 	// and once it is ready.
@@ -873,7 +970,7 @@ func (a *App) startReview(w *prReview) {
 	if cl == nil {
 		return
 	}
-	fp := proto.PRFetchParams{Pane: pane.ID, Remote: w.remote, Number: w.pr.Number, Head: w.pr.Head, CrossRepo: w.pr.CrossRepo}
+	fp := proto.PRFetchParams{Pane: pane.ID, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Head: w.pr.Head, CrossRepo: w.pr.CrossRepo}
 	a.toast(locales.PrsFetching(w.pr.Number))
 	go func() {
 		var got proto.PRFetched
