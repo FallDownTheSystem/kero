@@ -61,7 +61,7 @@ func (a *App) callGuide(g *prPage, p proto.PRGuideParams) {
 	if cl == nil {
 		return
 	}
-	p.Pane, p.Dir, p.Remote, p.Number = g.pane, g.dir, g.remote, g.pr.Number
+	p.Pane, p.Dir, p.Remote, p.Number = prPane(g.pane, g.dir), g.dir, g.remote, g.pr.Number
 	go func() {
 		var gd *proto.PRGuide
 		err := cl.Call("pr.guide", p, &gd)

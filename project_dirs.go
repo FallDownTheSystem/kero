@@ -16,6 +16,17 @@ import (
 // repositories its sessions work on from its own, whose pull requests the
 // Review tab lists under the pane's (pulls.go).
 
+// prPane is the pane a pull request call names along with dir: none for
+// a pull request of an additional directory, so that kerod acts on that
+// directory's repository alone, and fails when it is gone, rather than
+// fall back to the pane's, where pull request #N is another.
+func prPane(pane, dir string) string {
+	if dir != "" {
+		return ""
+	}
+	return pane
+}
+
 // projectDirItems are the project menu's items of its additional
 // directories: Add Directory…, and Remove Directory, one item each.
 func (a *App) projectDirItems(m *ui.Menu, h *host, p proto.Project) {

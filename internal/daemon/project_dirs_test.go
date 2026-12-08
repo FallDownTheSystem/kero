@@ -175,3 +175,32 @@ func TestPRDirWinsOverPane(t *testing.T) {
 		t.Errorf("git.file of Dir's pull request = %+v, %v", txt, err)
 	}
 }
+
+// A pull request call for an additional directory, as the app sends it
+// (Dir, no Pane), fails when that directory isn't a repository on GitHub
+// any more, rather than act on another repository's pull request of the
+// same number.
+func TestPRDirStrict(t *testing.T) {
+	d := testDaemon(t)
+	main := gitRepo(t)
+	runGit(t, main, "remote", "add", "origin", "https://github.com/me/main.git")
+	if _, err := d.create(proto.CreateParams{Dir: main}); err != nil {
+		t.Fatal(err)
+	}
+	plain := gitRepo(t) // a repository with no remote on GitHub
+	for _, dir := range []string{filepath.Join(t.TempDir(), "gone"), t.TempDir(), plain} {
+		for method, params := range map[string]any{
+			"pr.action": proto.PRActionParams{Dir: dir, Remote: "origin", Number: 31},
+			"pr.review": proto.PRReviewParams{Op: "get", Dir: dir, Remote: "origin", Number: 31},
+			"pr.guide":  proto.PRGuideParams{Op: "get", Dir: dir, Remote: "origin", Number: 31},
+			"pr.thread": proto.PRThreadParams{Dir: dir, Remote: "origin", Number: 31, Thread: "t"},
+		} {
+			raw, _ := json.Marshal(params)
+			if res, err := d.call(nil, method, raw); err == nil {
+				t.Errorf("%s of %s = %+v, want an error", method, dir, res)
+			} else if strings.Contains(err.Error(), "me/main") {
+				t.Errorf("%s of %s reached the pane's repository: %v", method, dir, err)
+			}
+		}
+	}
+}

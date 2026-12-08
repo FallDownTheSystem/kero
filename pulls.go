@@ -907,10 +907,10 @@ func (a *App) startReview(w *prReview) {
 		if cl == nil {
 			return
 		}
-		var p any = proto.PRReviewParams{Op: "start", Pane: pane.ID, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
+		var p any = proto.PRReviewParams{Op: "start", Pane: prPane(pane.ID, w.dir), Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
 		method, failed := "pr.review", locales.PrsDraftFailed
 		if w.guide {
-			p = proto.PRGuideParams{Op: "start", Pane: pane.ID, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
+			p = proto.PRGuideParams{Op: "start", Pane: prPane(pane.ID, w.dir), Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
 			method, failed = "pr.guide", locales.PrsGuideFailed
 		}
 		go func() {

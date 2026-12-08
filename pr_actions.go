@@ -73,7 +73,7 @@ func (a *App) prAct(pane, dir, remote string, pr proto.PullRequest, g *prPage, p
 		a.toast(locales.HostNotConnected(a.hostOf(pane).label()))
 		return
 	}
-	p.Pane, p.Dir, p.Remote, p.Number = pane, dir, remote, pr.Number
+	p.Pane, p.Dir, p.Remote, p.Number = prPane(pane, dir), dir, remote, pr.Number
 	if g != nil {
 		if g.acts.busy != "" {
 			return
@@ -125,7 +125,7 @@ func (a *App) fetchPRActs(g *prPage) {
 	g.acts.of = g.gen
 	g.acts.gen++
 	gen := g.acts.gen
-	p := proto.PRActionParams{Pane: g.pane, Dir: g.dir, Remote: g.remote, Number: g.pr.Number}
+	p := proto.PRActionParams{Pane: prPane(g.pane, g.dir), Dir: g.dir, Remote: g.remote, Number: g.pr.Number}
 	go func() {
 		var res proto.PRActionResult
 		err := cl.Call("pr.action", p, &res)
@@ -154,7 +154,7 @@ func (a *App) askMerge(pane, dir, remote, slug string, pr proto.PullRequest, g *
 		m.err = locales.HostNotConnected(a.hostOf(pane).label())
 		return
 	}
-	p := proto.PRActionParams{Pane: pane, Dir: dir, Remote: remote, Number: pr.Number}
+	p := proto.PRActionParams{Pane: prPane(pane, dir), Dir: dir, Remote: remote, Number: pr.Number}
 	go func() {
 		var res proto.PRActionResult
 		err := cl.Call("pr.action", p, &res)

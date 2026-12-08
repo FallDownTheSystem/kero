@@ -1107,7 +1107,7 @@ func (a *App) resolveThread(g *prPage, id string, resolve bool) {
 	set(resolve)
 	// Resolved, it folds.
 	delete(g.opened, "t:"+id)
-	p := proto.PRThreadParams{Pane: g.pane, Dir: g.dir, Remote: g.remote, Number: g.pr.Number, Thread: id, Resolve: resolve}
+	p := proto.PRThreadParams{Pane: prPane(g.pane, g.dir), Dir: g.dir, Remote: g.remote, Number: g.pr.Number, Thread: id, Resolve: resolve}
 	go func() {
 		err := cl.Call("pr.thread", p, nil)
 		a.update(func() {

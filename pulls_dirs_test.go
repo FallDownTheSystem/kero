@@ -51,6 +51,7 @@ func TestPullsAdditionalDirs(t *testing.T) {
 	actions := make(chan proto.PRActionParams, 4)
 	fetches := make(chan proto.PRFetchParams, 2)
 	creates := make(chan proto.CreateParams, 2)
+	starts := make(chan proto.PRReviewParams, 2)
 	pullsCalls(t, a, func(method string, raw json.RawMessage) (any, error) {
 		switch method {
 		case "pr.list":
@@ -72,7 +73,14 @@ func TestPullsAdditionalDirs(t *testing.T) {
 				actions <- p
 			}
 			return proto.PRActionResult{}, nil
-		case "pr.review", "pr.guide":
+		case "pr.review":
+			var p proto.PRReviewParams
+			json.Unmarshal(raw, &p)
+			if p.Op == "start" {
+				starts <- p
+			}
+			return json.RawMessage("null"), nil
+		case "pr.guide":
 			return json.RawMessage("null"), nil
 		case "pr.drafts", "pr.worktrees":
 			return []any{}, nil
@@ -121,7 +129,8 @@ func TestPullsAdditionalDirs(t *testing.T) {
 	if err := tt.ChooseMenuItem("Convert to Draft"); err != nil {
 		t.Fatalf("%v; menu %q", err, menu)
 	}
-	if p := recv(t, tt, actions, "pr.action"); p.Dir != "/tmp/sdk" || p.Number != 31 || p.Op != proto.PRActDraft {
+	// With no pane, kerod has the directory's repository alone to act on.
+	if p := recv(t, tt, actions, "pr.action"); p.Dir != "/tmp/sdk" || p.Pane != "" || p.Number != 31 || p.Op != proto.PRActDraft {
 		t.Errorf("action %+v", p)
 	}
 
@@ -142,6 +151,9 @@ func TestPullsAdditionalDirs(t *testing.T) {
 	}
 	if p := recv(t, tt, creates, "create"); p.Dir != "/tmp/sdk" || p.Project != "p1" || p.Worktree != "review/pr-31" {
 		t.Errorf("created %+v", p)
+	}
+	if p := recv(t, tt, starts, "pr.review start"); p.Dir != "/tmp/sdk" || p.Pane != "" || p.Agent != "r1" || p.Number != 31 {
+		t.Errorf("draft started %+v", p)
 	}
 
 	// Its page asks for it of the directory.
