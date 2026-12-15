@@ -39,7 +39,8 @@ kero close fix-login --remove-worktree   # 同时删除它专属的工作树
 kero restart <pane>              # 重新启动已退出窗格的 shell
 kero worktree list               # 工作树：其中的会话、是否由 Kero 创建、删除会丢失什么、清理
 kero worktree status             # 本会话的工作树、设置、拉取请求，以及能否移交
-kero worktree handoff fix-login  # 把这个代理的会话移入专属工作树
+kero worktree handoff fix-login  # 把这个代理的会话移入 fix-login 的工作树，没有时创建
+kero worktree handoff --main     # 移回主检出
 kero new --orchestrator --goal "上线登录页"   # 启动编排器，由它启动子会话
 kero orchestrator backend [on|off]  # 把会话设为编排器，或改回普通会话
 kero parent fix-login boss       # 让已打开的会话成为编排器 boss 的子会话（none 表示解除）
@@ -47,7 +48,7 @@ kero close boss --children       # 关闭编排器及其子会话
 kero report --to-parent "完成：测试通过"   # 子会话把总结发给编排器
 ```
 
-`kero worktree handoff <branch>` 接受 `--base <ref>`（新分支的起点）和 `--prompt <text|->`（代理在工作树中重新启动后接着做的事）（[详情](./worktrees.md#moving-a-session-into-a-worktree)）。
+`kero worktree handoff` 接受要移入的分支或工作树的文件夹，或表示主检出的 `--main`；还接受 `--base <ref>`（新分支的起点）、`--prompt <text|->`（代理在那里重新启动后接着做的事）和 `--pane <id>`（移动另一个会话的代理）（[详情](./worktrees.md#moving-a-session-into-a-worktree)）。
 
 `kero new` 的选项：
 

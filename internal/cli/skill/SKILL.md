@@ -45,6 +45,7 @@ as `kero skill show orchestrating`.
   following and routing their reports, integrating, releasing and closing
   them. Read before starting child sessions, as an orchestrator.
 - reference/worktrees-prs.md: worktrees, moving your session into one,
+  to another or back to the main checkout,
   your pull request and acting on one. Read before a handoff, acting on a
   "Kero PR watch:" message, or merging.
 - reference/browser.md: driving a browser pane, its console, network and

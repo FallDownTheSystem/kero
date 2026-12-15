@@ -16,7 +16,7 @@ The session joins the repository's project, and the sidebar shows its branch. Ot
 - **+** in the History tab's [Worktrees section](#the-worktrees-section), or a commit's **New Session in Worktree Here…** and **Open … in New Worktree**.
 - A branch's menu in the branch switcher, which opens it in a session of its own worktree.
 - A pull request's **Review** and **Check Out in New Worktree** ([Pull Requests](./pull-requests.md)).
-- An agent moving its own session into one ([below](#moving-a-session-into-a-worktree)).
+- A session moving into one, as you or its agent ask ([below](#moving-a-session-into-a-worktree)).
 - The command line:
 
 ```sh
@@ -113,14 +113,28 @@ kero close fix-login --remove-worktree --force   # even with uncommitted changes
 
 <a id="moving-a-session-into-a-worktree"></a>
 
-## Moving a session into a worktree
+## Moving a session between checkouts
 
-An agent already at work in your checkout can move its own session, with its conversation, into a worktree of its own, rather than start another. `kero worktree handoff <branch>`, run by the agent in its pane, makes the worktree as a new session's is made, on a new branch from the default branch (or as `worktree-base` says, or `--base`), and makes it the session's. Once the agent's turn ends, Kero starts it again in the same folder of the worktree, resuming its conversation, and types the `--prompt` it was given, if any. Its other panes stay where they are, and so do changes it didn't commit. Kero's skill teaches agents to use it. A session with a worktree of its own already can't move again.
+A session already at work can move, with its agent's conversation, to another checkout of its repository, rather than start another: into a new worktree, into a worktree that is there already, or back to the main checkout. It can move as often as you like.
+
+- **You:** right-click the session in the sidebar and choose **Move to Worktree**, then **New Worktree…**, one of the repository's worktrees, or **Main Checkout**.
+- **The agent**, or you in any pane: `kero worktree handoff`. Kero's skill teaches agents to use it.
 
 ```sh
-kero worktree handoff fix-login                          # from the default branch
+kero worktree handoff fix-login                # into fix-login's worktree, made when it has none
 kero worktree handoff fix-login --base HEAD --prompt "go on with the fix"
+kero worktree handoff ../repo-fix-login        # into a worktree, by its folder
+kero worktree handoff --main                   # back to the main checkout
+kero worktree handoff fix-login --pane 652vvar # another session's agent
 ```
+
+`kero worktree handoff <branch>` moves into the worktree that has the branch checked out. When no worktree has, Kero makes one as a new session's is made, and makes it the session's: on a new branch from the default branch (or as `worktree-base` says, or `--base`), or checking out the branch when it exists already.
+
+Once the agent's turn ends, Kero starts it again in the same folder of the checkout it moves to, resuming its conversation, and types the `--prompt` it was given, if any. The agent starts with your [resume command](./configuration.md), when you set one. The session's other panes stay where they are, and so do changes that weren't committed: the command says how many files stay.
+
+When a session moves off the worktree Kero made for it, Kero asks whether that worktree goes, as it does when you close the session: **Remove Worktree** when nothing is uncommitted, **Keep Worktree** otherwise. A worktree another session works in stays, unasked. A session that moves into a worktree that was there already doesn't own it: closing the session never removes it.
+
+Kero resumes the conversation its agent's hook told it of (`kero skill setup`). For a Claude Code started without the hook, as by a launcher with a configuration folder of its own, Kero reads the conversation from Claude Code's own record of its running sessions.
 
 <a id="the-worktrees-section"></a>
 

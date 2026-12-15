@@ -97,12 +97,13 @@ pane=$(kero split --down -- go test ./...)
 kero wait "$pane" --exit || kero read "$pane" -n 80
 ```
 
-See the repository's worktrees, with what `git worktree list` doesn't tell: the sessions in each, which Kero made, what removing one would lose and what the automatic cleanup will do with it; check their own session's worktree, setup and pull request; and move their own session, with its conversation, into a new git worktree, to go on there once their turn ends ([more](./worktrees.md#moving-a-session-into-a-worktree)):
+See the repository's worktrees, with what `git worktree list` doesn't tell: the sessions in each, which Kero made, what removing one would lose and what the automatic cleanup will do with it; check their own session's worktree, setup and pull request; and move their own session, with its conversation, into a git worktree, new or there already, or back to the main checkout, to go on there once their turn ends ([more](./worktrees.md#moving-a-session-into-a-worktree)):
 
 ```sh
 kero worktree list
 kero worktree status
 kero worktree handoff fix-login --prompt "go on with the fix"
+kero worktree handoff --main
 ```
 
 Work with pull requests: write a [review guide](./pull-requests.md#review-guides), see the session's linked pull request, which Kero watches for them, typing a message starting "Kero PR watch:" into their prompt when its checks fail, and merge, update or check one out when you ask them to ([all of it](./cli.md)):

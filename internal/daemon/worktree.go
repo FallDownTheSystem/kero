@@ -183,6 +183,12 @@ func (d *Daemon) checkWorktree(ref string) (proto.WorktreeCheck, error) {
 	wt := *s.worktree
 	shared := d.worktreeSharedLocked(s, wt.Path)
 	d.mu.Unlock()
+	return worktreeLosses(wt, shared)
+}
+
+// worktreeLosses tells what removing the worktree wt would lose; shared:
+// a session works in it, which keeps it.
+func worktreeLosses(wt proto.Worktree, shared bool) (proto.WorktreeCheck, error) {
 	wc := proto.WorktreeCheck{Worktree: wt, Shared: shared}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

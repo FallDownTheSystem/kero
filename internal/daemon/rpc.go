@@ -137,6 +137,20 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		return d.handoff(p)
 
+	case "worktree.left.check":
+		var p proto.IDParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.checkLeft(p.ID)
+
+	case "worktree.left":
+		var p proto.LeftParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return true, d.endLeft(p)
+
 	case "worktree.list":
 		var p proto.WorktreeListParams
 		if err := decode(&p); err != nil {

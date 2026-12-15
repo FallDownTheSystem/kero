@@ -38,22 +38,28 @@ func (a *App) askCloseWorktree(id string, closed func()) {
 			remove := func(force bool) func() {
 				return func() { a.endSession(id, proto.CloseParams{ID: id, RemoveWorktree: true, Force: force}, closed) }
 			}
-			path := h.shortDir(wc.Path)
-			cf := &confirmation{open: true, title: locales.WorktreeRemoveTitle(name),
-				action: locales.WorktreeRemove(), run: remove(false), alt: locales.WorktreeKeep(), altRun: keep}
-			switch {
-			case wc.Files > 0:
-				cf.detail = locales.WorktreeRemoveDirty(wc.Files, path, wc.Branch)
-				cf.action, cf.run = locales.WorktreeKeep(), keep
-				cf.alt, cf.altRun, cf.altDestroy = locales.WorktreeRemoveAnyway(), remove(true), true
-			case wc.Merged:
-				cf.detail = locales.WorktreeRemoveMerged(path, wc.Branch)
-			default:
-				cf.detail = locales.WorktreeRemoveUnmerged(path, wc.Branch)
-			}
-			a.confirm = cf
+			a.confirm = worktreeQuestion(locales.WorktreeRemoveTitle(name), h.shortDir(wc.Path), wc, keep, remove)
 		})
 	}()
+}
+
+// worktreeQuestion asks, under title, whether a session's worktree at
+// path goes, as what removing it would lose, wc, decides: Remove at hand
+// when nothing, Keep when changes, which only remove(true) loses.
+func worktreeQuestion(title, path string, wc proto.WorktreeCheck, keep func(), remove func(force bool) func()) *confirmation {
+	cf := &confirmation{open: true, title: title,
+		action: locales.WorktreeRemove(), run: remove(false), alt: locales.WorktreeKeep(), altRun: keep}
+	switch {
+	case wc.Files > 0:
+		cf.detail = locales.WorktreeRemoveDirty(wc.Files, path, wc.Branch)
+		cf.action, cf.run = locales.WorktreeKeep(), keep
+		cf.alt, cf.altRun, cf.altDestroy = locales.WorktreeRemoveAnyway(), remove(true), true
+	case wc.Merged:
+		cf.detail = locales.WorktreeRemoveMerged(path, wc.Branch)
+	default:
+		cf.detail = locales.WorktreeRemoveUnmerged(path, wc.Branch)
+	}
+	return cf
 }
 
 // The History view's worktrees of the repository: each with what removing

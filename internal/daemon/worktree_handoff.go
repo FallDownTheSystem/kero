@@ -16,12 +16,14 @@ import (
 	"kero/internal/settings"
 )
 
-// A session's handoff into a worktree of its own, as its agent asks with
-// kero worktree handoff (after t3code's t3_worktree_handoff): kerod makes
-// the worktree as kero new --worktree does (addWorktree) and makes it the
-// session's; once the agent's turn ends, it starts the agent's pane again
-// in the worktree with the agent's own resume, so that the conversation
-// goes on there, and types the prompt it was given to go on with.
+// A session's handoff to another checkout of its repository, as its agent
+// or the user asks with kero worktree handoff (after t3code's
+// t3_worktree_handoff): a worktree kerod makes for it as kero new
+// --worktree does (addWorktree), one that is there already, or the main
+// checkout. Once the agent's turn ends, kerod starts the agent's pane
+// again in that checkout with the agent's own resume, so that the
+// conversation goes on there, and types the prompt it was given to go on
+// with. A session moves as often as it is asked to.
 
 // handoffWait is how long a handoff waits for the agent's turn to end:
 // one still working after it, as its screen tells, moves all the same,
@@ -35,8 +37,17 @@ const handoffQuiet = 1500 * time.Millisecond
 // handoffs are the panes a handoff is under way of, by id.
 var handoffs sync.Map
 
-// handoff makes a worktree for the session of p.Pane, and has its agent
-// move into it once its turn ends (moveWhenIdle).
+// handoffTarget is the checkout a handoff moves to: made for it, or there
+// already, the main checkout among them.
+type handoffTarget struct {
+	wt     *proto.Worktree
+	made   bool
+	toMain bool
+}
+
+// handoff has the agent of p.Pane move to the checkout p names once its
+// turn ends (moveWhenIdle), making the worktree when p names a branch
+// that has none.
 func (d *Daemon) handoff(p proto.HandoffParams) (proto.HandoffResult, error) {
 	pn := d.findPane(p.Pane)
 	if pn == nil {
@@ -48,34 +59,17 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.HandoffResult, error) {
 		d.mu.Unlock()
 		return proto.HandoffResult{}, errors.New("the session closed")
 	}
-	if s.worktree != nil {
-		wt := s.worktree.Path
-		d.mu.Unlock()
-		return proto.HandoffResult{}, fmt.Errorf("session %s works in a worktree of its own already, %s", s.id, proto.ShortDir(wt))
-	}
 	sid := s.id
 	pn.mu.Lock()
-	var as proto.AgentSession
-	if pn.info.AgentSession != nil {
-		as = *pn.info.AgentSession
-	}
 	dir, terminal := pn.info.WorkDir(), pn.info.Terminal()
-	linked := ""
-	if g := pn.info.Git; g != nil && g.Linked {
-		linked = g.Root
-	}
 	pn.mu.Unlock()
 	d.mu.Unlock()
-	if linked != "" {
-		// As t3code's handoff: one worktree a session, which the agent
-		// works on in place (kero worktree status).
-		return proto.HandoffResult{}, fmt.Errorf("pane %s works in the worktree %s already: go on there, or kero new --worktree starts a session in another", pn.info.ID, proto.ShortDir(linked))
-	}
-	if !terminal || !resumable(&as) {
-		return proto.HandoffResult{}, fmt.Errorf("pane %s runs no agent's conversation that kero resumes: kero new --worktree starts a session in a worktree instead", pn.info.ID)
+	as, ok := d.agentSessionOf(pn)
+	if !terminal || !ok {
+		return proto.HandoffResult{}, fmt.Errorf("pane %s %s", pn.info.ID, noConversation)
 	}
 	if _, busy := handoffs.LoadOrStore(pn.info.ID, true); busy {
-		return proto.HandoffResult{}, fmt.Errorf("pane %s is moving into a worktree already", pn.info.ID)
+		return proto.HandoffResult{}, fmt.Errorf("pane %s is moving already", pn.info.ID)
 	}
 	moving := false
 	defer func() {
@@ -84,67 +78,157 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.HandoffResult, error) {
 		}
 	}()
 
-	// The folder of the repository the agent works in, to start it in the
-	// same of the worktree.
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	rel := ""
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	r, err := git.Open(ctx, dir)
-	cancel()
-	if err == nil {
-		if rp, err := filepath.Rel(r.Root, dir); err == nil && rp != "." && !strings.HasPrefix(rp, "..") {
-			rel = rp
-		}
+	if err != nil {
+		return proto.HandoffResult{}, fmt.Errorf("pane %s works in no git repository", pn.info.ID)
 	}
-	base := p.Base
-	if base == "" && settings.Load().WorktreeBase == "current" {
-		base = "HEAD"
-	}
-	wt, err := d.addWorktree(dir, proto.CreateParams{Worktree: p.Branch, Base: base})
+	tgt, err := d.handoffTarget(ctx, r, dir, p)
 	if err != nil {
 		return proto.HandoffResult{}, err
 	}
+	wt := tgt.wt
+	// The folder of the repository the agent works in, to start it in the
+	// same of the checkout it moves to.
 	to := wt.Path
-	if rel != "" {
+	if rel, err := filepath.Rel(r.Root, dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
 		if st, err := os.Stat(filepath.Join(wt.Path, rel)); err == nil && st.IsDir() {
 			to = filepath.Join(wt.Path, rel)
 		}
 	}
+	res := proto.HandoffResult{Worktree: *wt, Session: sid, Pane: pn.info.ID, Dir: to, Made: tgt.made, ToMain: tgt.toMain, From: r.Root}
+	if st, err := r.Status(ctx); err == nil {
+		res.Stay = st.Files
+	}
 
 	d.mu.Lock()
 	gone := !slices.Contains(d.sessions, s) || !slices.Contains(s.panes, pn)
-	other := s.worktree != nil
-	if !gone && !other {
-		s.worktree = wt
+	var leaving *proto.Worktree
+	if !gone {
+		own := s.worktree
+		switch {
+		case tgt.made:
+			s.worktree = wt
+		case own != nil && sameDir(own.Path, wt.Path):
+		case s.left != nil && sameDir(s.left.Path, wt.Path):
+			// Back in the worktree it left, before the user said what
+			// becomes of it: its own again.
+			s.worktree, s.left = s.left, nil
+		default:
+			s.worktree = nil
+		}
+		if own != nil && s.worktree != own {
+			leaving = own
+		}
+		for _, o := range d.sessions {
+			if o != s && d.worksInLocked(o, wt.Path) {
+				res.Others = append(res.Others, o.id)
+			}
+		}
 	}
 	d.mu.Unlock()
-	if gone || other {
-		// Nothing is in it yet: it goes as it came.
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		if err := d.removeWorktree(ctx, wt.Main, wt.Path, wt.Branch, wt.Base, nil); err != nil {
-			d.log.Printf("removing worktree %s: %v", wt.Path, err)
+	if gone {
+		if tgt.made {
+			// Nothing is in it yet: it goes as it came.
+			if err := d.removeWorktree(ctx, wt.Main, wt.Path, wt.Branch, wt.Base, nil); err != nil {
+				d.log.Printf("removing worktree %s: %v", wt.Path, err)
+			}
 		}
-		if gone {
-			return proto.HandoffResult{}, errors.New("the session closed")
-		}
-		return proto.HandoffResult{}, fmt.Errorf("session %s works in a worktree of its own already", sid)
+		return proto.HandoffResult{}, errors.New("the session closed")
 	}
+	res.Left = leaving != nil
 	d.changed()
 	moving = true
-	go d.moveWhenIdle(pn, as, *wt, to, strings.TrimSpace(p.Prompt))
-	d.log.Printf("session %s hands off to worktree %s", sid, wt.Path)
-	return proto.HandoffResult{Worktree: *wt, Session: sid, Pane: pn.info.ID, Dir: to}, nil
+	go d.moveWhenIdle(pn, as, tgt, to, strings.TrimSpace(p.Prompt), leaving)
+	d.log.Printf("session %s hands off to %s", sid, wt.Path)
+	return res, nil
 }
 
-// moveWhenIdle starts the agent of pn again in dir, of the worktree wt,
+// handoffTarget finds the checkout p names, of the repository r that the
+// pane works in, in dir: its main checkout, the worktree that checks out
+// the branch p.Branch or is the folder it names, else a worktree it makes
+// for that branch.
+func (d *Daemon) handoffTarget(ctx context.Context, r git.Repo, dir string, p proto.HandoffParams) (handoffTarget, error) {
+	main := r.Main()
+	if main == "" {
+		return handoffTarget{}, errors.New("the repository has no main checkout to move in")
+	}
+	ref := strings.TrimSpace(p.Branch)
+	if !p.Main && ref == "" {
+		return handoffTarget{}, errors.New("name a branch or a worktree to move to, or the main checkout")
+	}
+	cos, err := r.Checkouts(ctx)
+	if err != nil {
+		return handoffTarget{}, err
+	}
+	// A folder is named in full: a branch's name is no path of kerod's.
+	folder := filepath.IsAbs(ref)
+	var at *git.Checkout
+	for i := range cos {
+		co := &cos[i]
+		if co.Prunable {
+			continue
+		}
+		if p.Main && sameDir(co.Path, main) || !p.Main && (co.Branch == ref || folder && sameDir(co.Path, ref)) {
+			at = co
+			break
+		}
+	}
+	if at == nil {
+		if p.Main {
+			return handoffTarget{}, fmt.Errorf("the main checkout %s is gone", proto.ShortDir(main))
+		}
+		if folder {
+			return handoffTarget{}, fmt.Errorf("%s is no worktree of this repository", proto.ShortDir(ref))
+		}
+		base := p.Base
+		if base == "" && settings.Load().WorktreeBase == "current" {
+			base = "HEAD"
+		}
+		wt, err := d.addWorktree(dir, proto.CreateParams{Worktree: ref, Base: base})
+		if err != nil {
+			return handoffTarget{}, err
+		}
+		return handoffTarget{wt: wt, made: true}, nil
+	}
+	if sameDir(at.Path, r.Root) {
+		return handoffTarget{}, fmt.Errorf("the pane works in %s already", proto.ShortDir(at.Path))
+	}
+	return handoffTarget{wt: &proto.Worktree{Path: at.Path, Branch: at.Branch, Main: main}, toMain: sameDir(at.Path, main)}, nil
+}
+
+// worksInLocked tells whether session s works in the checkout at path: a
+// pane of it does, or kero made it for s. d.mu is held.
+func (d *Daemon) worksInLocked(s *session, path string) bool {
+	if s.worktree != nil && sameDir(s.worktree.Path, path) {
+		return true
+	}
+	for _, p := range s.panes {
+		p.mu.Lock()
+		in := proto.Within(p.info.WorkDir(), path)
+		p.mu.Unlock()
+		if in {
+			return true
+		}
+	}
+	return false
+}
+
+// moveWhenIdle starts the agent of pn again in dir, of the checkout tgt,
 // once its turn ended, resuming its conversation as; then types prompt,
-// once it waits for one.
-func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, wt proto.Worktree, dir, prompt string) {
+// once it waits for one. leaving is the session's own worktree that it
+// moves off, which the user is asked about once it did (leave).
+func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, tgt handoffTarget, dir, prompt string, leaving *proto.Worktree) {
 	defer handoffs.Delete(pn.info.ID)
 	if !d.awaitQuiet(pn, handoffWait, false) {
 		return
 	}
+	wt := tgt.wt
 	note := fmt.Sprintf("Moved to the worktree %s, on %s", proto.ShortDir(wt.Path), wt.Branch)
+	if tgt.toMain {
+		note = fmt.Sprintf("Moved to the main checkout %s, on %s", proto.ShortDir(wt.Path), wt.Branch)
+	}
 	err := pn.relaunch(dir, resumeCommand(&as), note, func() {
 		// Claude Code keeps a conversation in the folder of the
 		// directory it ran in, and resumes it from the one it runs in.
@@ -158,6 +242,9 @@ func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, wt proto.Worktree
 		d.log.Printf("pane %s moving to %s: %v", pn.info.ID, dir, err)
 		return
 	}
+	if leaving != nil {
+		d.leave(pn, leaving)
+	}
 	d.changed()
 	d.log.Printf("pane %s resumes %s conversation %s in %s", pn.info.ID, as.Agent, as.ID, dir)
 	if prompt == "" {
@@ -169,6 +256,80 @@ func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, wt proto.Worktree
 	}
 	pn.paste(prompt)
 	go pn.submit(time.Now())
+}
+
+// leave marks wt, the own worktree the session of pn moved off, as left
+// (proto.Session.Left), for the app to ask what becomes of it; unless a
+// session works in it still, which keeps it, unasked.
+func (d *Daemon) leave(pn *pane, wt *proto.Worktree) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	s := d.sessionOfLocked(pn)
+	if s == nil || s.worktree != nil && sameDir(s.worktree.Path, wt.Path) {
+		return
+	}
+	for _, o := range d.sessions {
+		if d.worksInLocked(o, wt.Path) {
+			return
+		}
+	}
+	s.left = wt
+}
+
+// checkLeft tells what removing the worktree a session left would lose.
+func (d *Daemon) checkLeft(ref string) (proto.WorktreeCheck, error) {
+	d.mu.Lock()
+	s := d.findSessionLocked(ref)
+	if s == nil {
+		d.mu.Unlock()
+		return proto.WorktreeCheck{}, fmt.Errorf("no session %q", ref)
+	}
+	if s.left == nil {
+		d.mu.Unlock()
+		return proto.WorktreeCheck{}, fmt.Errorf("session %s left no worktree of its own", s.id)
+	}
+	wt := *s.left
+	if _, err := os.Stat(wt.Path); os.IsNotExist(err) {
+		// Removed meanwhile, as kero worktree remove does: nothing to ask.
+		s.left = nil
+		d.mu.Unlock()
+		d.changed()
+		return proto.WorktreeCheck{}, fmt.Errorf("the worktree %s is gone already", proto.ShortDir(wt.Path))
+	}
+	shared := d.worktreeSharedLocked(nil, wt.Path)
+	d.mu.Unlock()
+	return worktreeLosses(wt, shared)
+}
+
+// endLeft answers for the worktree a session left: it is the session's no
+// more, and with p.Remove it goes, unless a session works in it. Without
+// p.Force it refuses, keeping the question, when removing it would lose
+// changes.
+func (d *Daemon) endLeft(p proto.LeftParams) error {
+	wc, err := d.checkLeft(p.ID)
+	if err != nil {
+		return err
+	}
+	if p.Remove && !wc.Shared && !p.Force && wc.Files > 0 {
+		return fmt.Errorf("the worktree has %s: --force removes it anyway", wc.Losses())
+	}
+	d.mu.Lock()
+	if s := d.findSessionLocked(p.ID); s != nil {
+		s.left = nil
+	}
+	d.mu.Unlock()
+	d.changed()
+	if !p.Remove || wc.Shared {
+		return nil
+	}
+	defer d.markRemoving(wc.Path)()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := d.removeWorktree(ctx, wc.Main, wc.Path, wc.Branch, wc.Base, nil); err != nil {
+		return fmt.Errorf("the worktree stays: %w", err)
+	}
+	d.log.Printf("worktree %s removed", wc.Path)
+	return nil
 }
 
 // awaitQuiet waits until pn is idle, or in error, with a still screen

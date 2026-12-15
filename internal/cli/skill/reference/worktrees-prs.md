@@ -12,21 +12,32 @@ its setup script's state, its pull request, and whether a handoff would go:
     kero worktree list                 # --json for all of it
     kero worktree status               # read it before a handoff
 
-## Move into a worktree
+## Move to another checkout
 
-To go on with this conversation in a git worktree of its own, on a new
-branch, move your own session there, rather than start another:
+To go on with this conversation in another checkout of the repository,
+move your own session there, rather than start another, and rather than
+exit and resume by hand:
 
-    kero worktree handoff fix-login           # from the default branch
+    kero worktree handoff fix-login           # into fix-login's worktree
     kero worktree handoff fix-login --base HEAD --prompt "go on with the fix"
+    kero worktree handoff ../repo-fix-login   # into a worktree, by its folder
+    kero worktree handoff --main              # back to the main checkout
+
+A branch that a worktree checks out moves you into that worktree; a
+branch with none gets one, made as a new session's is: a new branch from
+the default branch (or --base), or the branch itself when it exists.
+kero worktree list tells the worktrees there are. You can move as often
+as the work asks, and --pane <id> moves another session's agent.
 
 Make it the last thing you do, then end your turn: once it ends, Kero
-starts you again in the worktree, resuming this conversation, and types
---prompt, if given, for you to go on with. Changes not committed stay in
-this checkout: to take your work along, commit it first and hand off with
---base HEAD, which starts the branch from this checkout's. A session that
-has a worktree of its own already, or works in a linked worktree, can't
-move again: kero worktree status says so.
+starts you again in the same folder of that checkout, resuming this
+conversation, and types --prompt, if given, for you to go on with.
+Changes not committed stay in the checkout you leave, and the command
+says how many files: to take your work along into a new worktree, commit
+it first and hand off with --base HEAD, which starts the branch from this
+checkout's. When you move off the worktree Kero made for your session,
+Kero asks the user whether it stays or goes; you don't remove it.
+kero worktree status tells whether a handoff would go.
 
 ## Your pull request
 

@@ -382,6 +382,10 @@ type Session struct {
 	// Worktree is the linked git worktree kero made for the session to
 	// work in, nil for none.
 	Worktree *Worktree `json:"worktree,omitempty"`
+	// Left is the worktree kero made for the session that it moved off
+	// (HandoffParams), until the user says whether it stays or goes
+	// (LeftParams); nil for none.
+	Left *Worktree `json:"left,omitempty"`
 	// Review is the pull request the session was started to review, from
 	// the Review view; nil for any other session.
 	Review *PRReviewRef `json:"review,omitempty"`

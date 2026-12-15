@@ -1030,6 +1030,7 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 			}
 		}
 	})
+	a.moveToWorktreeMenu(m, s)
 	m.Separator()
 	if m.Item(locales.SessionCopyId()).Chosen() {
 		a.copyText = id

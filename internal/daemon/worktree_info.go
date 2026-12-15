@@ -139,13 +139,10 @@ func (d *Daemon) worktreeStatus(p proto.WorktreeStatusParams) (proto.WorktreeSta
 	setups := d.setupsLocked()
 	pn.mu.Lock()
 	dir, terminal := pn.info.WorkDir(), pn.info.Terminal()
-	var as proto.AgentSession
-	if pn.info.AgentSession != nil {
-		as = *pn.info.AgentSession
-	}
 	id := pn.info.ID
 	pn.mu.Unlock()
 	d.mu.Unlock()
+	_, resumes := d.agentSessionOf(pn)
 
 	set := settings.Load()
 	st := proto.WorktreeStatus{Session: info.ID, Pane: id, Dir: dir, PR: info.PR,
@@ -153,6 +150,10 @@ func (d *Daemon) worktreeStatus(p proto.WorktreeStatusParams) (proto.WorktreeSta
 	if info.Worktree != nil {
 		own := *info.Worktree
 		st.Own = &own
+	}
+	if info.Left != nil {
+		left := *info.Left
+		st.Left = &left
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -174,14 +175,10 @@ func (d *Daemon) worktreeStatus(p proto.WorktreeStatusParams) (proto.WorktreeSta
 	}
 	// As handoff refuses.
 	switch {
-	case st.Own != nil:
-		st.Handoff = "the session works in a worktree of its own already"
-	case st.Linked:
-		st.Handoff = "the pane works in a linked worktree already"
 	case st.Root == "":
 		st.Handoff = "the pane works in no git repository"
-	case !terminal || !resumable(&as):
-		st.Handoff = "the pane runs no agent's conversation that kero resumes"
+	case !terminal || !resumes:
+		st.Handoff = "the pane " + noConversation
 	}
 	return st, nil
 }

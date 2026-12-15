@@ -1368,6 +1368,106 @@ func (msgs Messages) SessionMoveToProject() string {
 	return Catalog.Format(msgs.locale, "sessionMoveToProject", nil)
 }
 
+// SessionMoveToWorktree says "Move to Worktree"
+// in the language the app shows.
+func SessionMoveToWorktree() string { return In(i18n.Locale()).SessionMoveToWorktree() }
+
+// SessionMoveToWorktree says "Move to Worktree"
+// in the language of msgs.
+func (msgs Messages) SessionMoveToWorktree() string {
+	return Catalog.Format(msgs.locale, "sessionMoveToWorktree", nil)
+}
+
+// MoveNewWorktree says "New Worktree…"
+// in the language the app shows.
+func MoveNewWorktree() string { return In(i18n.Locale()).MoveNewWorktree() }
+
+// MoveNewWorktree says "New Worktree…"
+// in the language of msgs.
+func (msgs Messages) MoveNewWorktree() string {
+	return Catalog.Format(msgs.locale, "moveNewWorktree", nil)
+}
+
+// MoveMainCheckout says "Main Checkout ({branch})"
+// in the language the app shows.
+func MoveMainCheckout(branch string) string { return In(i18n.Locale()).MoveMainCheckout(branch) }
+
+// MoveMainCheckout says "Main Checkout ({branch})"
+// in the language of msgs.
+func (msgs Messages) MoveMainCheckout(branch string) string {
+	return Catalog.Format(msgs.locale, "moveMainCheckout", map[string]any{"branch": branch})
+}
+
+// MoveLoading says "Loading…"
+// in the language the app shows.
+func MoveLoading() string { return In(i18n.Locale()).MoveLoading() }
+
+// MoveLoading says "Loading…"
+// in the language of msgs.
+func (msgs Messages) MoveLoading() string {
+	return Catalog.Format(msgs.locale, "moveLoading", nil)
+}
+
+// MoveNoRepository says "Not in a Git Repository"
+// in the language the app shows.
+func MoveNoRepository() string { return In(i18n.Locale()).MoveNoRepository() }
+
+// MoveNoRepository says "Not in a Git Repository"
+// in the language of msgs.
+func (msgs Messages) MoveNoRepository() string {
+	return Catalog.Format(msgs.locale, "moveNoRepository", nil)
+}
+
+// MoveNewTitle says "Move “{name}” into a new worktree"
+// in the language the app shows.
+func MoveNewTitle(name string) string { return In(i18n.Locale()).MoveNewTitle(name) }
+
+// MoveNewTitle says "Move “{name}” into a new worktree"
+// in the language of msgs.
+func (msgs Messages) MoveNewTitle(name string) string {
+	return Catalog.Format(msgs.locale, "moveNewTitle", map[string]any{"name": name})
+}
+
+// MoveNewDetail says "Its agent starts again there once its turn ends, resuming its conversation. Changes not committed stay where they are."
+// in the language the app shows.
+func MoveNewDetail() string { return In(i18n.Locale()).MoveNewDetail() }
+
+// MoveNewDetail says "Its agent starts again there once its turn ends, resuming its conversation. Changes not committed stay where they are."
+// in the language of msgs.
+func (msgs Messages) MoveNewDetail() string {
+	return Catalog.Format(msgs.locale, "moveNewDetail", nil)
+}
+
+// MoveAction says "Move"
+// in the language the app shows.
+func MoveAction() string { return In(i18n.Locale()).MoveAction() }
+
+// MoveAction says "Move"
+// in the language of msgs.
+func (msgs Messages) MoveAction() string {
+	return Catalog.Format(msgs.locale, "moveAction", nil)
+}
+
+// MoveStarted says "“{name}” moves to {path} once its agent's turn ends"
+// in the language the app shows.
+func MoveStarted(name string, path string) string { return In(i18n.Locale()).MoveStarted(name, path) }
+
+// MoveStarted says "“{name}” moves to {path} once its agent's turn ends"
+// in the language of msgs.
+func (msgs Messages) MoveStarted(name string, path string) string {
+	return Catalog.Format(msgs.locale, "moveStarted", map[string]any{"name": name, "path": path})
+}
+
+// WorktreeLeftTitle says "Remove the worktree “{name}” moved off?"
+// in the language the app shows.
+func WorktreeLeftTitle(name string) string { return In(i18n.Locale()).WorktreeLeftTitle(name) }
+
+// WorktreeLeftTitle says "Remove the worktree “{name}” moved off?"
+// in the language of msgs.
+func (msgs Messages) WorktreeLeftTitle(name string) string {
+	return Catalog.Format(msgs.locale, "worktreeLeftTitle", map[string]any{"name": name})
+}
+
 // SessionCopyId says "Copy Session ID"
 // in the language the app shows.
 func SessionCopyId() string { return In(i18n.Locale()).SessionCopyId() }

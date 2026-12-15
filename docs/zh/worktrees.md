@@ -16,7 +16,7 @@ description: 为每个智能体提供专属的 git 工作树，用脚本设置�
 - 历史标签页[工作树分区](#the-worktrees-section)中的 **+**，或提交菜单中的**从这里在工作树中新建会话…**和**在新工作树中打开 …**。
 - 分支切换器中分支的菜单，可以在专属工作树的会话中打开该分支。
 - 拉取请求的**审查**和**在新工作树中检出**（[拉取请求](./pull-requests.md)）。
-- 智能体把自己的会话移入工作树（[见下文](#moving-a-session-into-a-worktree)）。
+- 应你或智能体的要求，把会话移入工作树（[见下文](#moving-a-session-into-a-worktree)）。
 - 命令行：
 
 ```sh
@@ -115,14 +115,28 @@ kero close fix-login --remove-worktree --force   # 即使有未提交的改动
 
 <a id="moving-a-session-into-a-worktree"></a>
 
-## 把会话移入工作树
+## 在检出之间移动会话
 
-已经在你的检出中工作的代理，可以把自己的会话连同对话一起移入专属的工作树，而不必新建会话。代理在自己的窗格中运行 `kero worktree handoff <branch>`，Kero 就会像为新会话那样创建工作树（新分支默认从默认分支创建，或按 `worktree-base` 的设置，或从 `--base`），并把它归给该会话。代理的这一轮结束后，Kero 会在工作树的同一文件夹中重新启动代理、恢复它的对话，并输入给定的 `--prompt`（如果有）。它的其他窗格和未提交的改动都留在原处。Kero 的技能会教代理使用它。已经有专属工作树的会话不能再次移动。
+已经在工作的会话，可以连同代理的对话一起移到仓库的另一个检出，而不必新建会话：移入新的工作树、移入已有的工作树，或移回主检出。会话可以移动任意多次。
+
+- **你：** 在侧边栏中右键点按会话，选择 **移到工作树**，然后选择 **新建工作树…**、仓库的某个工作树，或 **主检出**。
+- **代理**，或你在任意窗格中：`kero worktree handoff`。Kero 的技能会教代理使用它。
 
 ```sh
-kero worktree handoff fix-login                          # 从默认分支创建
+kero worktree handoff fix-login                # 移入 fix-login 的工作树，没有时创建
 kero worktree handoff fix-login --base HEAD --prompt "go on with the fix"
+kero worktree handoff ../repo-fix-login        # 按文件夹指定工作树
+kero worktree handoff --main                   # 移回主检出
+kero worktree handoff fix-login --pane 652vvar # 另一个会话的代理
 ```
+
+`kero worktree handoff <branch>` 把会话移入检出了该分支的工作树。没有这样的工作树时，Kero 会像为新会话那样创建一个，并把它归给该会话：新分支默认从默认分支创建（或按 `worktree-base` 的设置，或从 `--base`），分支已存在时则检出该分支。
+
+代理的这一轮结束后，Kero 会在目标检出的同一文件夹中重新启动代理、恢复它的对话，并输入给定的 `--prompt`（如果有）。如果你设置了[恢复命令](./configuration.md)，代理就用它启动。会话的其他窗格和未提交的改动都留在原处，命令会说明留下了多少个文件。
+
+会话离开 Kero 为它创建的工作树时，Kero 会像关闭会话时那样询问是否删除该工作树：没有未提交的改动时默认 **删除工作树**，否则默认 **保留工作树**。另一个会话正在其中工作的工作树会保留，不再询问。移入已有工作树的会话并不拥有它：关闭会话不会删除该工作树。
+
+Kero 恢复的是代理的钩子告知它的对话（`kero skill setup`）。对于没有钩子就启动的 Claude Code（例如使用自己配置文件夹的启动器），Kero 会从 Claude Code 自己的运行中会话记录读取对话。
 
 <a id="the-worktrees-section"></a>
 

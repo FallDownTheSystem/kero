@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,9 +14,10 @@ import (
 
 // A handoff makes the session's own worktree at once, and once the
 // agent's pane is quiet starts it again in the same folder of the
-// worktree, with Claude Code's transcript moved to that folder's; a pane
-// with no agent's conversation, or a session with a worktree already,
-// can't hand off.
+// worktree, with Claude Code's transcript moved to that folder's. The
+// session moves on from there: to the main checkout, which leaves its
+// worktree for the user to keep or remove, and back into a worktree that
+// is there already. A pane with no agent's conversation can't hand off.
 func TestWorktreeHandoff(t *testing.T) {
 	d := testDaemon(t)
 	repo := gitRepo(t)
@@ -50,50 +52,170 @@ func TestWorktreeHandoff(t *testing.T) {
 	pn.mu.Lock()
 	pn.info.AgentSession = &proto.AgentSession{Agent: "claude", ID: "conv1"}
 	pn.mu.Unlock()
+	own := func() (wt, left *proto.Worktree) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		ss := d.findSessionLocked(s.ID)
+		return ss.worktree, ss.left
+	}
+	// moved waits for the pane to start again in dir, resuming conv1.
+	moved := func(dir string) {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			pn.mu.Lock()
+			at, cmd, as := pn.info.Dir, pn.info.Command, pn.info.AgentSession
+			pn.mu.Unlock()
+			if at == dir {
+				if len(cmd) != 3 || cmd[0] != "claude" || cmd[2] != "conv1" || as == nil || as.ID != "conv1" {
+					t.Errorf("restarted with %q, agent %+v", cmd, as)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the pane is still in %s, not %s", at, dir)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		// The pane has its folder before its shell ended and the
+		// transcript moved: the handoff is done once its guard is gone.
+		for {
+			if _, busy := handoffs.Load(pn.info.ID); !busy {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the handoff didn't end")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if _, err := os.Stat(filepath.Join(project(dir), "conv1.jsonl")); err != nil {
+			t.Errorf("the transcript didn't move to %s: %v", dir, err)
+		}
+		if _, err := os.Stat(filepath.Join(project(dir), "conv1", "subagents")); err != nil {
+			t.Errorf("its subagents didn't move to %s: %v", dir, err)
+		}
+	}
+
 	res, err := d.handoff(proto.HandoffParams{Pane: pn.info.ID, Branch: "feat/move"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wt := filepath.Join(repo, ".kero", "worktrees", "feat-move")
 	to := filepath.Join(wt, "web")
-	if res.Path != wt || res.Branch != "feat/move" || res.Base != "main" || res.Dir != to || res.Session != s.ID {
+	if res.Path != wt || res.Branch != "feat/move" || res.Base != "main" || res.Dir != to || res.Session != s.ID || !res.Made || res.Left {
 		t.Fatalf("result %+v", res)
 	}
-	d.mu.Lock()
-	got := d.findSessionLocked(s.ID).worktree
-	d.mu.Unlock()
-	if got == nil || got.Path != wt {
+	if got, _ := own(); got == nil || got.Path != wt {
 		t.Fatalf("the session's worktree is %+v", got)
 	}
-	if _, err := d.handoff(proto.HandoffParams{Pane: pn.info.ID, Branch: "again"}); err == nil {
-		t.Error("handed off a session with a worktree already")
+	if _, err := d.handoff(proto.HandoffParams{Pane: pn.info.ID, Branch: "again"}); err == nil || !strings.Contains(err.Error(), "moving already") {
+		t.Errorf("handed off a pane that moves: %v", err)
 	}
-
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		pn.mu.Lock()
-		dir, cmd, as := pn.info.Dir, pn.info.Command, pn.info.AgentSession
-		pn.mu.Unlock()
-		if dir == to {
-			if len(cmd) != 3 || cmd[0] != "claude" || cmd[2] != "conv1" || as == nil || as.ID != "conv1" {
-				t.Errorf("restarted with %q, agent %+v", cmd, as)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the pane is still in %s", dir)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if _, err := os.Stat(filepath.Join(project(to), "conv1.jsonl")); err != nil {
-		t.Errorf("the transcript didn't move: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(project(to), "conv1", "subagents")); err != nil {
-		t.Errorf("its subagents didn't move: %v", err)
-	}
+	moved(to)
 	if _, err := os.Stat(filepath.Join(project(from), "conv1.jsonl")); !os.IsNotExist(err) {
 		t.Errorf("the transcript stays where it was: %v", err)
 	}
+	if _, err := d.handoff(proto.HandoffParams{Pane: pn.info.ID, Branch: "feat/move"}); err == nil || !strings.Contains(err.Error(), "already") {
+		t.Errorf("handed off to the checkout it works in: %v", err)
+	}
+
+	// Off its own worktree, to the main checkout: the worktree is left.
+	os.WriteFile(filepath.Join(wt, "new.txt"), []byte("new\n"), 0o644)
+	res, err = d.handoff(proto.HandoffParams{Pane: pn.info.ID, Main: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameDir(res.Path, repo) || res.Branch != "main" || res.Dir != from || res.Made || !res.ToMain || !res.Left || res.Stay != 1 {
+		t.Fatalf("result to main %+v", res)
+	}
+	moved(from)
+	if got, left := own(); got != nil || left == nil || left.Path != wt {
+		t.Fatalf("after leaving: worktree %+v, left %+v", got, left)
+	}
+
+	// Back into it, by its folder: its own again, and nothing to ask.
+	res, err = d.handoff(proto.HandoffParams{Pane: pn.info.ID, Branch: wt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Path != wt || res.Branch != "feat/move" || res.Made || res.Left {
+		t.Fatalf("result back %+v", res)
+	}
+	if got, left := own(); got == nil || got.Path != wt || left != nil {
+		t.Fatalf("back in it: worktree %+v, left %+v", got, left)
+	}
+	moved(to)
+
+	// Off it again: it goes when the user says so, its changes by force.
+	if _, err = d.handoff(proto.HandoffParams{Pane: pn.info.ID, Main: true}); err != nil {
+		t.Fatal(err)
+	}
+	moved(from)
+	wc, err := d.checkLeft(s.ID)
+	if err != nil || wc.Path != wt || wc.Files != 1 || wc.Shared {
+		t.Fatalf("check of the left worktree %+v: %v", wc, err)
+	}
+	if err := d.endLeft(proto.LeftParams{ID: s.ID, Remove: true}); err == nil {
+		t.Error("removed a left worktree with changes, unforced")
+	}
+	if _, left := own(); left == nil {
+		t.Fatal("a refused removal forgot the left worktree")
+	}
+	if err := d.endLeft(proto.LeftParams{ID: s.ID, Remove: true, Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Errorf("the left worktree stays: %v", err)
+	}
+	if got, left := own(); got != nil || left != nil {
+		t.Errorf("after its removal: worktree %+v, left %+v", got, left)
+	}
 	d.removeSession(s.ID)
 	d.removeSession(shell.ID)
+}
+
+// A Claude Code whose hook told no conversation has the one Claude Code
+// records for its process, found under the pane's shell.
+func TestClaudeSessionUnder(t *testing.T) {
+	claude := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", claude)
+	dir := filepath.Join(claude, "sessions")
+	os.MkdirAll(dir, 0o755)
+	write := func(name string, pid int, id string) {
+		b, _ := json.Marshal(map[string]any{"pid": pid, "sessionId": id})
+		os.WriteFile(filepath.Join(dir, name), b, 0o644)
+	}
+	write("1.json", os.Getpid(), "mine")
+	write("2.json", 1<<30, "gone")
+	os.WriteFile(filepath.Join(dir, "3.json"), []byte("{"), 0o644)
+	if got := claudeSessionUnder(os.Getppid()); got != "mine" {
+		t.Errorf("under the parent: %q", got)
+	}
+	if got := claudeSessionUnder(os.Getpid()); got != "" {
+		t.Errorf("under the process itself: %q", got)
+	}
+
+	d := testDaemon(t)
+	s, err := d.create(proto.CreateParams{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pn := d.findPane(s.Panes[0].ID)
+	if _, ok := d.agentSessionOf(pn); ok {
+		t.Error("a shell has an agent's conversation")
+	}
+	pn.mu.Lock()
+	pn.info.Agent, pn.shellPID = "claude", os.Getppid()
+	pn.mu.Unlock()
+	as, ok := d.agentSessionOf(pn)
+	if !ok || as.Agent != "claude" || as.ID != "mine" {
+		t.Errorf("found %+v, %v", as, ok)
+	}
+	pn.mu.Lock()
+	kept := pn.info.AgentSession
+	pn.mu.Unlock()
+	if kept == nil || kept.ID != "mine" {
+		t.Errorf("the pane keeps %+v", kept)
+	}
+	d.removeSession(s.ID)
 }

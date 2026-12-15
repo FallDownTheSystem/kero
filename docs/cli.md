@@ -39,7 +39,8 @@ kero close fix-login --remove-worktree   # and remove its own worktree
 kero restart <pane>              # start an exited pane's shell again
 kero worktree list               # the worktrees: sessions, Kero's, what removing loses, cleanup
 kero worktree status             # this session's worktree, setup, pull request, and handoff
-kero worktree handoff fix-login  # move this agent's session into a worktree of its own
+kero worktree handoff fix-login  # move this agent's session into fix-login's worktree, made when it has none
+kero worktree handoff --main     # move it back to the main checkout
 kero new --orchestrator --goal "Ship the login page"   # an orchestrator, which starts child sessions
 kero orchestrator backend [on|off]  # make a session an orchestrator, or an ordinary one again
 kero parent fix-login boss       # make an open session a child of orchestrator boss (none: of none)
@@ -47,7 +48,7 @@ kero close boss --children       # an orchestrator and its children
 kero report --to-parent "Done: tests pass"   # a child's summary, to its orchestrator
 ```
 
-`kero worktree handoff <branch>` takes `--base <ref>`, the branch to start from, and `--prompt <text|->`, what the agent goes on with once it starts again in the worktree ([more](./worktrees.md#moving-a-session-into-a-worktree)).
+`kero worktree handoff` takes a branch or a worktree's folder to move to, or `--main` for the main checkout; `--base <ref>`, the branch a new one starts from; `--prompt <text|->`, what the agent goes on with once it starts again there; and `--pane <id>`, to move another session's agent ([more](./worktrees.md#moving-a-session-into-a-worktree)).
 
 `kero new` options:
 

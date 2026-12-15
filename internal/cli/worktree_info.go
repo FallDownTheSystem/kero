@@ -150,6 +150,9 @@ func worktreeStatusCommand(c *client.Client, args []string) error {
 	} else {
 		fmt.Println("the session has no worktree of its own")
 	}
+	if st.Left != nil {
+		fmt.Printf("the session moved off its own worktree %s, on %s: Kero asks the user whether it stays or goes\n", proto.ShortDir(st.Left.Path), st.Left.Branch)
+	}
 	if su := st.Setup; su != nil {
 		line := "setup " + su.Phase
 		if su.Script != "" {
@@ -175,7 +178,7 @@ func worktreeStatusCommand(c *client.Client, args []string) error {
 	}
 	fmt.Printf("new worktrees start from %s (worktree-from-origin), of the %s branch (worktree-base)\n", origin, map[string]string{"current": "folder's", "default": "default"}[st.WorktreeBase])
 	if st.Handoff == "" {
-		fmt.Println("kero worktree handoff <branch> can move this session into a new worktree")
+		fmt.Println("kero worktree handoff can move this session: <branch> into that branch's worktree, made when it has none, --main to the main checkout")
 	} else {
 		fmt.Println("kero worktree handoff refuses: " + st.Handoff)
 	}

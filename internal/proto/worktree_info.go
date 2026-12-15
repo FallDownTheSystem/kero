@@ -48,7 +48,7 @@ type (
 	// Branch, a linked one when Linked, of the repository whose main
 	// checkout (the project's root) is Main, Default its default branch;
 	// Own, the worktree kero made for the session, with Setup, its setup;
-	// PR, the session's pull request; FromOrigin, WorktreeBase and
+	// Left, the one it moved off, which the user is asked about; PR, the session's pull request; FromOrigin, WorktreeBase and
 	// WorktreeDir the settings a new worktree goes by; Handoff, why kero
 	// worktree handoff would refuse, "" when it would go.
 	WorktreeStatus struct {
@@ -61,6 +61,7 @@ type (
 		Main         string         `json:"main,omitempty"`
 		Default      string         `json:"default,omitempty"`
 		Own          *Worktree      `json:"own,omitempty"`
+		Left         *Worktree      `json:"left,omitempty"`
 		Setup        *WorktreeSetup `json:"setup,omitempty"`
 		PR           *SessionPR     `json:"pr,omitempty"`
 		FromOrigin   bool           `json:"fromOrigin"`

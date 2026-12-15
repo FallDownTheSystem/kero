@@ -101,12 +101,13 @@ pane=$(kero split --down -- go test ./...)
 kero wait "$pane" --exit || kero read "$pane" -n 80
 ```
 
-`git worktree list` にはない情報つきでリポジトリのワークツリーを見る（各ワークツリーのセッション、Kero が作ったか、削除で失うもの、自動クリーンアップがどうするか）。自分のセッションのワークツリー、セットアップ、プルリクエストを確かめる。自分のセッションを会話ごと新しい git ワークツリーに移し、ターンの終わりにそこで続ける（[詳しく](./worktrees.md#moving-a-session-into-a-worktree)）:
+`git worktree list` にはない情報つきでリポジトリのワークツリーを見る（各ワークツリーのセッション、Kero が作ったか、削除で失うもの、自動クリーンアップがどうするか）。自分のセッションのワークツリー、セットアップ、プルリクエストを確かめる。自分のセッションを会話ごと git ワークツリー（新規でも既存でも）に移すか、メインのチェックアウトへ戻し、ターンの終わりにそこで続ける（[詳しく](./worktrees.md#moving-a-session-into-a-worktree)）:
 
 ```sh
 kero worktree list
 kero worktree status
 kero worktree handoff fix-login --prompt "go on with the fix"
+kero worktree handoff --main
 ```
 
 プルリクエストを扱う: [レビューガイド](./pull-requests.md#review-guides)を書き、セッションにリンクされたプルリクエストを見ます。Kero はそれを見守り、チェックが失敗すると「Kero PR watch:」で始まるメッセージをエージェントのプロンプトに入力します。頼まれれば、マージ、更新、チェックアウトもします（[すべて](./cli.md)）:

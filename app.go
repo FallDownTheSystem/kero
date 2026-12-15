@@ -190,6 +190,11 @@ type App struct {
 	skillsAt     time.Time
 	sideDrag     float32 // the width as a drag of the sidebar's edge began
 	pendingToast string
+	// move is the worktrees the Move to Worktree menu lists, and leftAsked
+	// the worktree asked about of each session that left one
+	// (movesession.go).
+	move      moveMenu
+	leftAsked map[string]string
 	// pickNoShots and pickNoPage are the picker's screenshots the user
 	// turned off, which the next pick starts with (browserpick.go).
 	pickNoShots, pickNoPage bool
@@ -432,6 +437,7 @@ func (a *App) setState(h *host, st proto.State) {
 		dragged = s.Layout
 	}
 	a.mergeState(h, st)
+	a.askLeftWorktrees()
 	h.setups = st.Setups
 	a.loaded = true
 	if s := a.session(a.layoutDrag.session); s != nil && s.Layout.SameShape(dragged) {

@@ -241,11 +241,15 @@ Usage:
                                 what it would remove)
   kero worktree prune [-d <dir>|-p <project>]
                                 forget worktrees whose folders are gone
-  kero worktree handoff <branch> [--base <ref>] [--prompt <text|->]
-                                move this session into a git worktree of
-                                its own, on a new branch from the default
-                                branch (or as worktree-base says, or
-                                --base): once this agent's turn ends, it
+  kero worktree handoff <branch|folder>|--main [--base <ref>]
+      [--prompt <text|->] [--pane <id>]
+                                move this session, or --pane's, to another
+                                checkout of its repository: the worktree
+                                of a branch, or at a folder, or the main
+                                checkout (--main). A branch with no
+                                worktree gets one, a new branch from the
+                                default branch (or as worktree-base says,
+                                or --base). Once the agent's turn ends, it
                                 starts again there, resuming its
                                 conversation, then goes on with --prompt
   kero notify [target] <message>

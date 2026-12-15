@@ -39,7 +39,8 @@ kero close fix-login --remove-worktree   # 専用のワークツリーも削除�
 kero restart <pane>              # 終了したペインのシェルを再び開始
 kero worktree list               # ワークツリー: セッション、Kero が作ったか、削除で失うもの、クリーンアップ
 kero worktree status             # このセッションのワークツリー、セットアップ、プルリクエスト、ハンドオフ
-kero worktree handoff fix-login  # このエージェントのセッションを専用のワークツリーに移す
+kero worktree handoff fix-login  # このエージェントのセッションを fix-login のワークツリーに移す（なければ作る）
+kero worktree handoff --main     # メインのチェックアウトへ戻す
 kero new --orchestrator --goal "ログインページを出す"   # 子セッションを開始するオーケストレーター
 kero orchestrator backend [on|off]  # セッションをオーケストレーターにする、または戻す
 kero parent fix-login boss       # 開いているセッションをオーケストレーター boss の子にする（none で解除）
@@ -47,7 +48,7 @@ kero close boss --children       # オーケストレーターとその子を閉
 kero report --to-parent "完了: テスト成功"   # 子の要約をオーケストレーターへ
 ```
 
-`kero worktree handoff <branch>` は、起点のブランチ `--base <ref>` と、ワークツリーで再び起動したエージェントが続ける内容 `--prompt <text|->` を取ります（[詳しく](./worktrees.md#moving-a-session-into-a-worktree)）。
+`kero worktree handoff` は、移動先のブランチかワークツリーのフォルダ、またはメインのチェックアウトを指す `--main` を取ります。ほかに、新しいブランチの起点 `--base <ref>`、移動先で再び起動したエージェントが続ける内容 `--prompt <text|->`、別のセッションのエージェントを移す `--pane <id>` を取ります（[詳しく](./worktrees.md#moving-a-session-into-a-worktree)）。
 
 `kero new` のオプション:
 

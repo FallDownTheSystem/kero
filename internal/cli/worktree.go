@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -11,8 +12,10 @@ import (
 )
 
 // worktreeCommand runs kero worktree: handoff moves the session it runs
-// in, with its agent's conversation, into a new worktree of its own; list
-// and status tell of the repository's worktrees, and of the session's.
+// in, or --pane's, with its agent's conversation, to another checkout of
+// its repository, a worktree, new or there already, or the main checkout;
+// list and status tell of the repository's worktrees, and of the
+// session's.
 func worktreeCommand(c *client.Client, args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
@@ -33,16 +36,27 @@ func worktreeCommand(c *client.Client, args []string) error {
 	if len(args) == 0 || args[0] != "handoff" {
 		return usageErr("kero worktree list|status|create|remove|cleanup|prune|handoff (see kero help)")
 	}
-	f, err := parse(args[1:], map[string]string{"base": "base", "prompt": "prompt", "p": "prompt"}, map[string]string{"json": "json"})
+	f, err := parse(args[1:], map[string]string{"base": "base", "prompt": "prompt", "p": "prompt", "pane": "pane"}, map[string]string{"json": "json", "main": "main"})
 	if err != nil {
 		return err
 	}
-	if len(f.pos) != 1 {
-		return usageErr("kero worktree handoff <branch>: name the new branch, as fix-login")
+	if len(f.pos) > 1 || (len(f.pos) == 1) == f.set["main"] {
+		return usageErr("kero worktree handoff <branch|worktree folder>, or --main: name the branch to move to, as fix-login, which gets a worktree when it has none, or move to the main checkout")
 	}
-	pane := current()
+	pane := cmp.Or(f.vals["pane"], current())
 	if pane == "" {
-		return usageErr("kero worktree handoff runs in an agent's pane of Kero")
+		return usageErr("kero worktree handoff runs in an agent's pane of Kero, or names one with --pane")
+	}
+	to := ""
+	if !f.set["main"] {
+		to = f.pos[0]
+		// A folder, as ../repo-fix or .kero/worktrees/fix: a branch's name
+		// with a slash is none that exists.
+		if strings.ContainsAny(to, `/\`) || strings.HasPrefix(to, "~") {
+			if dir := hereFile(to, onHost); isDir(dir) {
+				to = dir
+			}
+		}
 	}
 	prompt := f.vals["prompt"]
 	if prompt == "-" {
@@ -53,23 +67,56 @@ func worktreeCommand(c *client.Client, args []string) error {
 		prompt = string(b)
 	}
 	var res proto.HandoffResult
-	if err := c.Call("worktree.handoff", proto.HandoffParams{Pane: pane, Branch: f.pos[0], Base: f.vals["base"], Prompt: strings.TrimSpace(prompt)}, &res); err != nil {
+	if err := c.Call("worktree.handoff", proto.HandoffParams{Pane: pane, Branch: to, Main: f.set["main"], Base: f.vals["base"], Prompt: strings.TrimSpace(prompt)}, &res); err != nil {
 		return err
 	}
 	if f.set["json"] {
 		return printJSON(res)
 	}
-	from := ""
-	if res.Base != "" {
-		from = " from " + res.Base
+	branch := cmp.Or(res.Branch, "no branch")
+	switch {
+	case res.Made && res.Base != "":
+		fmt.Printf("Made the worktree %s, on the new branch %s from %s.\n", res.Path, branch, res.Base)
+	case res.Made:
+		fmt.Printf("Made the worktree %s, on the branch %s.\n", res.Path, branch)
+	case res.ToMain:
+		fmt.Printf("The main checkout is %s, on %s.\n", res.Path, branch)
+	default:
+		fmt.Printf("The worktree %s is there already, on %s.\n", res.Path, branch)
 	}
-	fmt.Printf("Made the worktree %s, on the new branch %s%s.\n", res.Path, res.Branch, from)
-	fmt.Printf("This session moves there once this turn ends: the agent starts again in %s, resuming this conversation.\n", res.Dir)
-	if strings.TrimSpace(prompt) != "" {
-		fmt.Println("It then goes on with the prompt given. End your turn now.")
+	if len(res.Others) > 0 {
+		fmt.Printf("Other sessions work in it too: %s.\n", strings.Join(res.Others, ", "))
+	}
+	// Told to the pane that moves, or of it.
+	own := f.vals["pane"] == "" || f.vals["pane"] == current()
+	if own {
+		fmt.Printf("This session moves there once this turn ends: the agent starts again in %s, resuming this conversation.\n", res.Dir)
 	} else {
-		fmt.Println("It then waits for the user. End your turn now.")
+		fmt.Printf("Pane %s moves there once its agent's turn ends: the agent starts again in %s, resuming its conversation.\n", res.Pane, res.Dir)
 	}
-	fmt.Println("Changes not committed stay in this checkout.")
+	then := "waits for the user"
+	if strings.TrimSpace(prompt) != "" {
+		then = "goes on with the prompt given"
+	}
+	if own {
+		fmt.Printf("It then %s. End your turn now.\n", then)
+	} else {
+		fmt.Printf("It then %s.\n", then)
+	}
+	switch {
+	case res.Stay == 1:
+		fmt.Printf("1 file changed and not committed stays in %s.\n", res.From)
+	case res.Stay > 1:
+		fmt.Printf("%d files changed and not committed stay in %s.\n", res.Stay, res.From)
+	}
+	if res.Left {
+		fmt.Printf("%s was this session's own worktree: Kero asks the user whether it stays or goes.\n", res.From)
+	}
 	return nil
+}
+
+// isDir tells whether path is a folder that exists.
+func isDir(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.IsDir()
 }

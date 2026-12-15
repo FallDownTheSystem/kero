@@ -498,15 +498,11 @@ func (d *Daemon) lastReply(pn *pane) (convsearch.Reply, error) {
 // claudeTranscript finds the transcript of a Claude Code conversation, in
 // the folder of the project it ran in, and when it last changed.
 func claudeTranscript(id string) (string, time.Time, error) {
-	dir := os.Getenv("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		dir = filepath.Join(proto.Home(), ".claude")
-	}
 	// id is a session's, as resumeCommand takes it: no pattern's letters.
 	if !agentSessionRe.MatchString(id) {
 		return "", time.Time{}, errNoTranscript
 	}
-	matches, _ := filepath.Glob(filepath.Join(dir, "projects", "*", id+".jsonl"))
+	matches, _ := filepath.Glob(filepath.Join(claudeConfigDir(), "projects", "*", id+".jsonl"))
 	for _, m := range matches {
 		if st, err := os.Stat(m); err == nil && st.Mode().IsRegular() {
 			return m, st.ModTime(), nil
