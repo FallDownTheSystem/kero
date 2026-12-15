@@ -5,6 +5,35 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.16
+
+Fixes to the moves of a session between checkouts that 2.1.36-fork.15
+brought:
+
+- An answer to "Remove the worktree?" is for the worktree it was asked
+  of. Before, when the session moved again while the question stood, of
+  a session that closes or of the worktree a session left, the answer
+  could remove another worktree, with its uncommitted changes
+- The worktree a session moves to counts as in use while the session
+  waits for its agent's turn to end, so nothing removes it meanwhile; and
+  when it is gone all the same, the agent stays where it is, with its
+  conversation
+- A session keeps the worktree made for it until its agent is off it, so
+  a Kero that restarts meanwhile restores it as its own; a session that
+  left several worktrees is asked of each; and a removal that fails keeps
+  its question, which Kero asks again
+- A worktree that is there but can't be read is no longer taken for one
+  with nothing to lose
+- A Claude Code without Kero's hook moves with the conversation it is in
+  now, read anew at each move, not one read earlier
+- **New Worktree…** in a session's menu asks the branch with the right
+  sidebar hidden too, and the menu lists the worktrees the first time it
+  opens
+- A session started to review a pull request stays in that pull
+  request's worktree: `kero worktree handoff` refuses it
+- `kero worktree handoff feature/login` moves to the branch when a folder
+  `feature/login` is in the current folder too
+
 ## 2.1.36-fork.15
 
 - A session moves, with its agent's conversation, between the checkouts
