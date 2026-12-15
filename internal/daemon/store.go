@@ -36,6 +36,9 @@ type savedSession struct {
 	Focus      string             `json:"focus,omitempty"`
 	Panes      []savedPane        `json:"panes"`
 	Worktree   *proto.Worktree    `json:"worktree,omitempty"`
+	// Lefts are the worktrees made for it that it moved off; Left the one
+	// that 2.1.36-fork.15 kept.
+	Lefts      []proto.Worktree   `json:"lefts,omitempty"`
 	Left       *proto.Worktree    `json:"left,omitempty"`
 	Review     *proto.PRReviewRef `json:"review,omitempty"`
 	PR         *prState           `json:"pr,omitempty"`
@@ -96,7 +99,7 @@ func (d *Daemon) saveState() {
 	d.mu.Lock()
 	st := savedState{Version: 2, Projects: d.projects, Saved: time.Now().UnixMilli()}
 	for _, s := range d.sessions {
-		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed, Created: s.created, Layout: s.layout, Focus: s.focus, Worktree: s.worktree, Left: s.left, Review: s.review, PR: s.pr,
+		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed, Created: s.created, Layout: s.layout, Focus: s.focus, Worktree: s.worktree, Lefts: s.left, Review: s.review, PR: s.pr,
 			Orchestrator: s.orchestrator, Goal: s.goal, Parent: s.parent, Ama: s.ama, Assistant: s.assistant}
 		for _, p := range s.panes {
 			p.mu.Lock()
@@ -173,8 +176,11 @@ func (d *Daemon) restore() {
 	}
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
 	for _, ss := range st.Sessions {
-		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, left: ss.Left, review: ss.Review, pr: ss.PR,
+		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, left: ss.Lefts, review: ss.Review, pr: ss.PR,
 			orchestrator: ss.Orchestrator, goal: ss.Goal, parent: ss.Parent, ama: ss.Ama, assistant: ss.Assistant}
+		if ss.Left != nil {
+			s.left = append(s.left, *ss.Left)
+		}
 		args := roleArgs(set, s.ama, s.orchestrator)
 		if s.assistant != "" {
 			if a, ok := d.assistantDef(s.assistant); ok {

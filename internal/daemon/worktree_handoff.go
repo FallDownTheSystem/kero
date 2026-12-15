@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -34,8 +35,22 @@ const handoffWait = 15 * time.Minute
 // for its turn to have ended: a turn's tool call can look idle a moment.
 const handoffQuiet = 1500 * time.Millisecond
 
-// handoffs are the panes a handoff is under way of, by id.
+// handoffs are the checkouts that sessions are on their way to, by the
+// session's id: one handoff a session, as the worktree made for it is the
+// session's, not a pane's.
 var handoffs sync.Map
+
+// movingTo tells whether a session but skip, "" for none, is on its way
+// to the checkout at path: one that waits for its agent's turn to end is
+// in neither checkout's panes yet.
+func movingTo(path, skip string) bool {
+	found := false
+	handoffs.Range(func(sid, to any) bool {
+		found = sid != skip && samePath(to.(string), path)
+		return !found
+	})
+	return found
+}
 
 // handoffTarget is the checkout a handoff moves to: made for it, or there
 // already, the main checkout among them.
@@ -59,22 +74,27 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.HandoffResult, error) {
 		d.mu.Unlock()
 		return proto.HandoffResult{}, errors.New("the session closed")
 	}
-	sid := s.id
+	sid, review := s.id, s.review
 	pn.mu.Lock()
 	dir, terminal := pn.info.WorkDir(), pn.info.Terminal()
 	pn.mu.Unlock()
 	d.mu.Unlock()
+	if review != nil {
+		// Its worktree is the pull request's, which the next review of it
+		// takes up again.
+		return proto.HandoffResult{}, fmt.Errorf("session %s reviews pull request #%d in its worktree, and stays there", sid, review.Number)
+	}
 	as, ok := d.agentSessionOf(pn)
 	if !terminal || !ok {
 		return proto.HandoffResult{}, fmt.Errorf("pane %s %s", pn.info.ID, noConversation)
 	}
-	if _, busy := handoffs.LoadOrStore(pn.info.ID, true); busy {
-		return proto.HandoffResult{}, fmt.Errorf("pane %s is moving already", pn.info.ID)
+	if _, busy := handoffs.LoadOrStore(sid, ""); busy {
+		return proto.HandoffResult{}, fmt.Errorf("session %s is moving already", sid)
 	}
 	moving := false
 	defer func() {
 		if !moving {
-			handoffs.Delete(pn.info.ID)
+			handoffs.Delete(sid)
 		}
 	}()
 
@@ -104,43 +124,44 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.HandoffResult, error) {
 
 	d.mu.Lock()
 	gone := !slices.Contains(d.sessions, s) || !slices.Contains(s.panes, pn)
-	var leaving *proto.Worktree
-	if !gone {
+	going := false
+	for path := range d.removing {
+		going = going || samePath(path, wt.Path)
+	}
+	// left is the worktree made for the session that a new one takes the
+	// place of, at once: its setup looks for the session it is made for.
+	// Any other move changes whose it is once the agent is there (arrive).
+	var left *proto.Worktree
+	if !gone && !going {
 		own := s.worktree
-		switch {
-		case tgt.made:
-			s.worktree = wt
-		case own != nil && sameDir(own.Path, wt.Path):
-		case s.left != nil && sameDir(s.left.Path, wt.Path):
-			// Back in the worktree it left, before the user said what
-			// becomes of it: its own again.
-			s.worktree, s.left = s.left, nil
-		default:
-			s.worktree = nil
-		}
-		if own != nil && s.worktree != own {
-			leaving = own
+		res.Left = own != nil && !samePath(own.Path, wt.Path)
+		if tgt.made {
+			s.worktree, left = wt, own
 		}
 		for _, o := range d.sessions {
 			if o != s && d.worksInLocked(o, wt.Path) {
 				res.Others = append(res.Others, o.id)
 			}
 		}
+		// From here on the checkout it moves to is in use (movingTo).
+		handoffs.Store(sid, wt.Path)
 	}
 	d.mu.Unlock()
-	if gone {
+	if gone || going {
 		if tgt.made {
 			// Nothing is in it yet: it goes as it came.
 			if err := d.removeWorktree(ctx, wt.Main, wt.Path, wt.Branch, wt.Base, nil); err != nil {
 				d.log.Printf("removing worktree %s: %v", wt.Path, err)
 			}
 		}
+		if going {
+			return proto.HandoffResult{}, fmt.Errorf("the worktree %s is being removed", proto.ShortDir(wt.Path))
+		}
 		return proto.HandoffResult{}, errors.New("the session closed")
 	}
-	res.Left = leaving != nil
 	d.changed()
 	moving = true
-	go d.moveWhenIdle(pn, as, tgt, to, strings.TrimSpace(p.Prompt), leaving)
+	go d.moveWhenIdle(pn, sid, as, tgt, to, strings.TrimSpace(p.Prompt), left)
 	d.log.Printf("session %s hands off to %s", sid, wt.Path)
 	return res, nil
 }
@@ -201,7 +222,7 @@ func (d *Daemon) handoffTarget(ctx context.Context, r git.Repo, dir string, p pr
 // worksInLocked tells whether session s works in the checkout at path: a
 // pane of it does, or kero made it for s. d.mu is held.
 func (d *Daemon) worksInLocked(s *session, path string) bool {
-	if s.worktree != nil && sameDir(s.worktree.Path, path) {
+	if s.worktree != nil && samePath(s.worktree.Path, path) {
 		return true
 	}
 	for _, p := range s.panes {
@@ -215,16 +236,22 @@ func (d *Daemon) worksInLocked(s *session, path string) bool {
 	return false
 }
 
-// moveWhenIdle starts the agent of pn again in dir, of the checkout tgt,
-// once its turn ended, resuming its conversation as; then types prompt,
-// once it waits for one. leaving is the session's own worktree that it
-// moves off, which the user is asked about once it did (leave).
-func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, tgt handoffTarget, dir, prompt string, leaving *proto.Worktree) {
-	defer handoffs.Delete(pn.info.ID)
+// moveWhenIdle starts the agent of pn, of session sid, again in dir, of
+// the checkout tgt, once its turn ended, resuming its conversation as;
+// then types prompt, once it waits for one. left is the session's own
+// worktree that the one made for this move took the place of.
+func (d *Daemon) moveWhenIdle(pn *pane, sid string, as proto.AgentSession, tgt handoffTarget, dir, prompt string, left *proto.Worktree) {
+	defer handoffs.Delete(sid)
 	if !d.awaitQuiet(pn, handoffWait, false) {
 		return
 	}
 	wt := tgt.wt
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		// Removed while the agent worked on: it stays where it is, with
+		// its conversation.
+		d.log.Printf("pane %s stays: %s, which it was to move to, is gone", pn.info.ID, dir)
+		return
+	}
 	note := fmt.Sprintf("Moved to the worktree %s, on %s", proto.ShortDir(wt.Path), wt.Branch)
 	if tgt.toMain {
 		note = fmt.Sprintf("Moved to the main checkout %s, on %s", proto.ShortDir(wt.Path), wt.Branch)
@@ -242,9 +269,7 @@ func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, tgt handoffTarget
 		d.log.Printf("pane %s moving to %s: %v", pn.info.ID, dir, err)
 		return
 	}
-	if leaving != nil {
-		d.leave(pn, leaving)
-	}
+	d.arrive(pn, tgt, left)
 	d.changed()
 	d.log.Printf("pane %s resumes %s conversation %s in %s", pn.info.ID, as.Agent, as.ID, dir)
 	if prompt == "" {
@@ -258,76 +283,141 @@ func (d *Daemon) moveWhenIdle(pn *pane, as proto.AgentSession, tgt handoffTarget
 	go pn.submit(time.Now())
 }
 
-// leave marks wt, the own worktree the session of pn moved off, as left
-// (proto.Session.Left), for the app to ask what becomes of it; unless a
-// session works in it still, which keeps it, unasked.
-func (d *Daemon) leave(pn *pane, wt *proto.Worktree) {
+// arrive settles whose the worktrees are, once the agent of pn started
+// again in the checkout tgt: a worktree the session left before is its
+// own again, any other that was there already is not; and the worktree
+// made for the session that it moved off, left when tgt was made for it,
+// is one it left (proto.Session.Left), for the app to ask what becomes of
+// it, unless a session works in it still, which keeps it, unasked.
+func (d *Daemon) arrive(pn *pane, tgt handoffTarget, left *proto.Worktree) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	s := d.sessionOfLocked(pn)
-	if s == nil || s.worktree != nil && sameDir(s.worktree.Path, wt.Path) {
+	if s == nil {
+		return
+	}
+	if !tgt.made {
+		own := s.worktree
+		at := slices.IndexFunc(s.left, func(w proto.Worktree) bool { return samePath(w.Path, tgt.wt.Path) })
+		switch {
+		case own != nil && samePath(own.Path, tgt.wt.Path):
+		case at >= 0:
+			back := s.left[at]
+			s.worktree, s.left = &back, slices.Delete(s.left, at, at+1)
+		default:
+			s.worktree = nil
+		}
+		if own != nil && s.worktree != own {
+			left = own
+		}
+	}
+	if left == nil || movingTo(left.Path, "") {
 		return
 	}
 	for _, o := range d.sessions {
-		if d.worksInLocked(o, wt.Path) {
+		if d.worksInLocked(o, left.Path) {
 			return
 		}
 	}
-	s.left = wt
+	if !slices.ContainsFunc(s.left, func(w proto.Worktree) bool { return samePath(w.Path, left.Path) }) {
+		s.left = append(s.left, *left)
+	}
 }
 
-// checkLeft tells what removing the worktree a session left would lose.
-func (d *Daemon) checkLeft(ref string) (proto.WorktreeCheck, error) {
+// leftLocked is the worktree session s left at path, the first for "",
+// and its place among them; -1 for none. d.mu is held.
+func leftLocked(s *session, path string) (proto.Worktree, int) {
+	for i, w := range s.left {
+		if path == "" || samePath(w.Path, path) {
+			return w, i
+		}
+	}
+	return proto.Worktree{}, -1
+}
+
+// forgetLeft takes the worktree at path from those session ref left.
+func (d *Daemon) forgetLeft(ref, path string) {
+	d.mu.Lock()
+	if s := d.findSessionLocked(ref); s != nil {
+		if _, i := leftLocked(s, path); i >= 0 {
+			s.left = slices.Delete(s.left, i, i+1)
+		}
+	}
+	d.mu.Unlock()
+	d.changed()
+}
+
+// checkLeft tells what removing the worktree at path that a session left
+// would lose, the first it left for "". One that is gone, or that another
+// checkout took the place of, is none it left any more.
+func (d *Daemon) checkLeft(ref, path string) (proto.WorktreeCheck, error) {
 	d.mu.Lock()
 	s := d.findSessionLocked(ref)
 	if s == nil {
 		d.mu.Unlock()
 		return proto.WorktreeCheck{}, fmt.Errorf("no session %q", ref)
 	}
-	if s.left == nil {
-		d.mu.Unlock()
-		return proto.WorktreeCheck{}, fmt.Errorf("session %s left no worktree of its own", s.id)
+	wt, i := leftLocked(s, path)
+	sid := s.id
+	shared := i >= 0 && d.worktreeSharedLocked(nil, wt.Path)
+	d.mu.Unlock()
+	if i < 0 {
+		return proto.WorktreeCheck{}, fmt.Errorf("session %s left no such worktree of its own", sid)
 	}
-	wt := *s.left
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	if _, err := os.Stat(wt.Path); os.IsNotExist(err) {
 		// Removed meanwhile, as kero worktree remove does: nothing to ask.
-		s.left = nil
-		d.mu.Unlock()
-		d.changed()
+		d.forgetLeft(sid, wt.Path)
 		return proto.WorktreeCheck{}, fmt.Errorf("the worktree %s is gone already", proto.ShortDir(wt.Path))
 	}
-	shared := d.worktreeSharedLocked(nil, wt.Path)
-	d.mu.Unlock()
+	if r, err := git.Open(ctx, wt.Path); err == nil {
+		if st, err := r.Status(ctx); err == nil && st.Branch != wt.Branch {
+			d.forgetLeft(sid, wt.Path)
+			return proto.WorktreeCheck{}, fmt.Errorf("%s checks out %s now, not %s, which was made for the session", proto.ShortDir(wt.Path), cmp.Or(st.Branch, "no branch"), wt.Branch)
+		}
+	}
 	return worktreeLosses(wt, shared)
 }
 
-// endLeft answers for the worktree a session left: it is the session's no
-// more, and with p.Remove it goes, unless a session works in it. Without
-// p.Force it refuses, keeping the question, when removing it would lose
-// changes.
+// endLeft answers for the worktree a session left, at p.Path: it is the
+// session's no more, and with p.Remove it goes, unless a session works in
+// it or is on its way to it. Without p.Force it refuses, keeping the
+// question, when removing it would lose changes; and a removal that fails
+// keeps the question too.
 func (d *Daemon) endLeft(p proto.LeftParams) error {
-	wc, err := d.checkLeft(p.ID)
+	wc, err := d.checkLeft(p.ID, p.Path)
 	if err != nil {
 		return err
 	}
-	if p.Remove && !wc.Shared && !p.Force && wc.Files > 0 {
-		return fmt.Errorf("the worktree has %s: --force removes it anyway", wc.Losses())
-	}
-	d.mu.Lock()
-	if s := d.findSessionLocked(p.ID); s != nil {
-		s.left = nil
-	}
-	d.mu.Unlock()
-	d.changed()
-	if !p.Remove || wc.Shared {
+	if !p.Remove {
+		d.forgetLeft(p.ID, wc.Path)
 		return nil
 	}
-	defer d.markRemoving(wc.Path)()
+	if !wc.Shared && !p.Force && wc.Files > 0 {
+		return fmt.Errorf("the worktree has %s: --force removes it anyway", wc.Losses())
+	}
+	// As it is now, not as the check found it: a session may have moved
+	// into it since. Marked as going under the same lock, a handoff that
+	// comes after this finds it so.
+	d.mu.Lock()
+	shared := d.worktreeSharedLocked(nil, wc.Path)
+	var done func()
+	if !shared {
+		done = d.markRemovingLocked(wc.Path)
+	}
+	d.mu.Unlock()
+	if shared {
+		d.forgetLeft(p.ID, wc.Path)
+		return nil
+	}
+	defer done()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if err := d.removeWorktree(ctx, wc.Main, wc.Path, wc.Branch, wc.Base, nil); err != nil {
 		return fmt.Errorf("the worktree stays: %w", err)
 	}
+	d.forgetLeft(p.ID, wc.Path)
 	d.log.Printf("worktree %s removed", wc.Path)
 	return nil
 }

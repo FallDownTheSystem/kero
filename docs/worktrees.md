@@ -132,7 +132,7 @@ kero worktree handoff fix-login --pane 652vvar # another session's agent
 
 Once the agent's turn ends, Kero starts it again in the same folder of the checkout it moves to, resuming its conversation, and types the `--prompt` it was given, if any. The agent starts with your [resume command](./configuration.md), when you set one. The session's other panes stay where they are, and so do changes that weren't committed: the command says how many files stay.
 
-When a session moves off the worktree Kero made for it, Kero asks whether that worktree goes, as it does when you close the session: **Remove Worktree** when nothing is uncommitted, **Keep Worktree** otherwise. A worktree another session works in stays, unasked. A session that moves into a worktree that was there already doesn't own it: closing the session never removes it.
+When a session moves off the worktree Kero made for it, Kero asks whether that worktree goes, as it does when you close the session: **Remove Worktree** when nothing is uncommitted, **Keep Worktree** otherwise. A worktree another session works in stays, unasked. A session that moves into a worktree that was there already doesn't own it: closing the session never removes it. A session started to review a pull request stays in that pull request's worktree. While a session waits for its agent's turn to end, the worktree it moves to counts as in use, so nothing removes it.
 
 Kero resumes the conversation its agent's hook told it of (`kero skill setup`). For a Claude Code started without the hook, as by a launcher with a configuration folder of its own, Kero reads the conversation from Claude Code's own record of its running sessions.
 

@@ -56,7 +56,10 @@ func TestWorktreeHandoff(t *testing.T) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		ss := d.findSessionLocked(s.ID)
-		return ss.worktree, ss.left
+		if len(ss.left) > 0 {
+			left = &ss.left[0]
+		}
+		return ss.worktree, left
 	}
 	// moved waits for the pane to start again in dir, resuming conv1.
 	moved := func(dir string) {
@@ -80,7 +83,7 @@ func TestWorktreeHandoff(t *testing.T) {
 		// The pane has its folder before its shell ended and the
 		// transcript moved: the handoff is done once its guard is gone.
 		for {
-			if _, busy := handoffs.Load(pn.info.ID); !busy {
+			if _, busy := handoffs.Load(s.ID); !busy {
 				break
 			}
 			if time.Now().After(deadline) {
@@ -109,7 +112,14 @@ func TestWorktreeHandoff(t *testing.T) {
 		t.Fatalf("the session's worktree is %+v", got)
 	}
 	if _, err := d.handoff(proto.HandoffParams{Pane: pn.info.ID, Branch: "again"}); err == nil || !strings.Contains(err.Error(), "moving already") {
-		t.Errorf("handed off a pane that moves: %v", err)
+		t.Errorf("handed off a session that moves: %v", err)
+	}
+	// On its way there, the worktree is in use: none removes it.
+	d.mu.Lock()
+	onWay := d.worktreeSharedLocked(nil, wt)
+	d.mu.Unlock()
+	if !onWay {
+		t.Error("the worktree a session moves to is free to remove")
 	}
 	moved(to)
 	if _, err := os.Stat(filepath.Join(project(from), "conv1.jsonl")); !os.IsNotExist(err) {
@@ -128,6 +138,11 @@ func TestWorktreeHandoff(t *testing.T) {
 	if !sameDir(res.Path, repo) || res.Branch != "main" || res.Dir != from || res.Made || !res.ToMain || !res.Left || res.Stay != 1 {
 		t.Fatalf("result to main %+v", res)
 	}
+	// Its own until the agent is off it: a kerod that ends meanwhile
+	// restores the session where it still works.
+	if got, left := own(); got == nil || got.Path != wt || left != nil {
+		t.Fatalf("before it left: worktree %+v, left %+v", got, left)
+	}
 	moved(from)
 	if got, left := own(); got != nil || left == nil || left.Path != wt {
 		t.Fatalf("after leaving: worktree %+v, left %+v", got, left)
@@ -141,17 +156,25 @@ func TestWorktreeHandoff(t *testing.T) {
 	if res.Path != wt || res.Branch != "feat/move" || res.Made || res.Left {
 		t.Fatalf("result back %+v", res)
 	}
+	// What the user was asked of it stands until then: an answer for
+	// another worktree than the one asked of changes nothing.
+	if err := d.endLeft(proto.LeftParams{ID: s.ID, Path: filepath.Join(repo, "other"), Remove: true, Force: true}); err == nil {
+		t.Error("answered for a worktree the session didn't leave")
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("the worktree went: %v", err)
+	}
+	moved(to)
 	if got, left := own(); got == nil || got.Path != wt || left != nil {
 		t.Fatalf("back in it: worktree %+v, left %+v", got, left)
 	}
-	moved(to)
 
 	// Off it again: it goes when the user says so, its changes by force.
 	if _, err = d.handoff(proto.HandoffParams{Pane: pn.info.ID, Main: true}); err != nil {
 		t.Fatal(err)
 	}
 	moved(from)
-	wc, err := d.checkLeft(s.ID)
+	wc, err := d.checkLeft(s.ID, wt)
 	if err != nil || wc.Path != wt || wc.Files != 1 || wc.Shared {
 		t.Fatalf("check of the left worktree %+v: %v", wc, err)
 	}
@@ -174,6 +197,36 @@ func TestWorktreeHandoff(t *testing.T) {
 	d.removeSession(shell.ID)
 }
 
+// A session that closes with its worktree to remove keeps the worktree
+// when it is another than the one the user was asked of, as after a move
+// while the question stood; and a session that reviews a pull request
+// stays in the worktree of it.
+func TestCloseAfterMove(t *testing.T) {
+	d := testDaemon(t)
+	repo := gitRepo(t)
+	d.projects = []proto.Project{{ID: "pr", Name: "repo", Dir: repo}}
+	s, err := d.create(proto.CreateParams{Dir: repo, Worktree: "topic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt := s.Worktree.Path
+	d.mu.Lock()
+	d.findSessionLocked(s.ID).review = &proto.PRReviewRef{Number: 42}
+	d.mu.Unlock()
+	if _, err := d.handoff(proto.HandoffParams{Pane: s.Panes[0].ID, Main: true}); err == nil || !strings.Contains(err.Error(), "#42") {
+		t.Errorf("a review's session handed off: %v", err)
+	}
+	if err := d.closeSession(proto.CloseParams{ID: s.ID, RemoveWorktree: true, Force: true, Worktree: filepath.Join(repo, "asked")}); err != nil {
+		t.Fatal(err)
+	}
+	if d.findPane(s.Panes[0].ID) != nil {
+		t.Error("the session stays open")
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Errorf("the worktree the user wasn't asked of went: %v", err)
+	}
+}
+
 // A Claude Code whose hook told no conversation has the one Claude Code
 // records for its process, found under the pane's shell.
 func TestClaudeSessionUnder(t *testing.T) {
@@ -188,10 +241,10 @@ func TestClaudeSessionUnder(t *testing.T) {
 	write("1.json", os.Getpid(), "mine")
 	write("2.json", 1<<30, "gone")
 	os.WriteFile(filepath.Join(dir, "3.json"), []byte("{"), 0o644)
-	if got := claudeSessionUnder(os.Getppid()); got != "mine" {
+	if got := claudeSessionUnder(os.Getppid(), 0); got != "mine" {
 		t.Errorf("under the parent: %q", got)
 	}
-	if got := claudeSessionUnder(os.Getpid()); got != "" {
+	if got := claudeSessionUnder(os.Getpid(), 0); got != "" {
 		t.Errorf("under the process itself: %q", got)
 	}
 
@@ -211,11 +264,17 @@ func TestClaudeSessionUnder(t *testing.T) {
 	if !ok || as.Agent != "claude" || as.ID != "mine" {
 		t.Errorf("found %+v, %v", as, ok)
 	}
+	// Read anew each time, as the agent may go on to another; and what
+	// its hook tells is the last word.
+	write("1.json", os.Getpid(), "next")
+	if as, _ := d.agentSessionOf(pn); as.ID != "next" {
+		t.Errorf("after the agent went on to another: %+v", as)
+	}
 	pn.mu.Lock()
-	kept := pn.info.AgentSession
+	pn.info.AgentSession = &proto.AgentSession{Agent: "claude", ID: "told"}
 	pn.mu.Unlock()
-	if kept == nil || kept.ID != "mine" {
-		t.Errorf("the pane keeps %+v", kept)
+	if as, _ := d.agentSessionOf(pn); as.ID != "told" {
+		t.Errorf("with the hook's: %+v", as)
 	}
 	d.removeSession(s.ID)
 }

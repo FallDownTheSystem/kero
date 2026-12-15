@@ -270,6 +270,9 @@ func (a *App) view(c *ui.Context) {
 	a.prReviewView(c, pal)
 	a.prSetupView(c, pal)
 	a.prMergeView(c, pal)
+	// Of the window, not of the right sidebar that asks most of them: a
+	// session's menu asks one with the sidebar hidden too.
+	a.nameView(c, pal)
 	// Last, over the dialog that asked it, as the New Session dialog's
 	// Remove does.
 	a.confirmView(c, pal)

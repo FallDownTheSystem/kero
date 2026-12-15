@@ -26,7 +26,7 @@ type session struct {
 	layout            *proto.Layout
 	focus, zoomed     string
 	worktree          *proto.Worktree // made for it (proto.Session.Worktree)
-	left              *proto.Worktree // made for it, and moved off (proto.Session.Left)
+	left              []proto.Worktree // made for it, and moved off, the first first (proto.Session.Left)
 	review            *proto.PRReviewRef
 	pr                *prState // its pull request and its watch (prwatch.go), nil for none
 	// orchestrator, goal and parent are its part in an orchestrator's
@@ -71,9 +71,13 @@ func (d *Daemon) stateLocked() proto.State {
 func (d *Daemon) sessionInfo(s *session) proto.Session {
 	info := proto.Session{
 		ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed,
-		Layout: s.layout.Clone(), Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree, Left: s.left, Review: s.review, PR: s.pr.link(),
+		Layout: s.layout.Clone(), Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree, Review: s.review, PR: s.pr.link(),
 		Orchestrator: s.orchestrator, Goal: s.goal, Parent: d.parentLocked(s), Ama: s.ama, Assistant: s.assistant,
 		Panes: make([]proto.Pane, 0, len(s.panes)),
+	}
+	if len(s.left) > 0 {
+		left := s.left[0]
+		info.Left = &left
 	}
 	// Panes in the layout's order: left to right, top to bottom.
 	order := s.layout.Panes()

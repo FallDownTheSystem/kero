@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -71,7 +72,7 @@ func (a *App) moveToWorktreeMenu(m *ui.Menu, s *proto.Session) {
 			case w.Main:
 				main = w
 			case !w.Prunable:
-				here := samePath(w.Path, root)
+				here := sameCheckout(w.Path, root)
 				if m.Item(cmp.Or(w.Branch, proto.DirName(w.Path))).Checked(here).Disabled(here).Chosen() {
 					path := w.Path
 					a.defer_(func() { a.moveSessionTo(id, proto.HandoffParams{Pane: pid, Branch: path}) })
@@ -82,7 +83,7 @@ func (a *App) moveToWorktreeMenu(m *ui.Menu, s *proto.Session) {
 			if len(wts) > 1 {
 				m.Separator()
 			}
-			here := samePath(main.Path, root)
+			here := sameCheckout(main.Path, root)
 			if m.Item(locales.MoveMainCheckout(cmp.Or(main.Branch, proto.DirName(main.Path)))).Checked(here).Disabled(here).Chosen() {
 				a.defer_(func() { a.moveSessionTo(id, proto.HandoffParams{Pane: pid, Main: true}) })
 			}
@@ -90,27 +91,65 @@ func (a *App) moveToWorktreeMenu(m *ui.Menu, s *proto.Session) {
 	})
 }
 
+// moveFirst is how long a menu waits for the worktrees of a pane it has
+// none of yet: a menu the system draws is built once, as it opens, and
+// would list none of what came after.
+const moveFirst = 300 * time.Millisecond
+
+// sameCheckout tells whether a and b spell one folder of a host, which
+// may be another machine than the app's: by their names alone, of any
+// case and either slash.
+func sameCheckout(a, b string) bool {
+	spell := func(p string) string {
+		return strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/")
+	}
+	return strings.EqualFold(spell(a), spell(b))
+}
+
 // moveTargets is the worktrees of pane's repository for the menu, read
-// anew when they are of another pane or old; ok once they were read.
+// anew when they are of another pane or old; ok once they were read. The
+// first of a pane it waits for, a moment (moveFirst).
 func (a *App) moveTargets(pane string) ([]proto.GitWorktree, bool) {
 	mv := &a.move
-	if mv.pane != pane {
+	first := mv.pane != pane
+	if first {
 		*mv = moveMenu{pane: pane}
 	}
 	if cl := a.hostOf(pane).cl; cl != nil && !mv.loading && time.Since(mv.at) > moveFresh {
 		mv.loading = true
+		type read struct {
+			res proto.GitWorktrees
+			err error
+		}
+		got := make(chan read, 1)
+		take := func(r read) {
+			if mv := &a.move; mv.pane == pane && mv.loading {
+				mv.loading, mv.at = false, time.Now()
+				if r.err == nil {
+					mv.wts, mv.loaded = r.res.Worktrees, true
+				}
+			}
+		}
 		go func() {
-			var res proto.GitWorktrees
-			err := cl.Call("git.worktrees", proto.GitWorktreesParams{Pane: pane}, &res)
+			var r read
+			r.err = cl.Call("git.worktrees", proto.GitWorktreesParams{Pane: pane}, &r.res)
+			got <- r
+			// For a menu that didn't wait, or waited too short.
 			a.update(func() {
-				if mv := &a.move; mv.pane == pane {
-					mv.loading, mv.at = false, time.Now()
-					if err == nil {
-						mv.wts, mv.loaded = res.Worktrees, true
-					}
+				select {
+				case r := <-got:
+					take(r)
+				default:
 				}
 			})
 		}()
+		if first {
+			select {
+			case r := <-got:
+				take(r)
+			case <-time.After(moveFirst):
+			}
+		}
 	}
 	return mv.wts, mv.loaded
 }
@@ -178,39 +217,44 @@ func (a *App) askLeftWorktrees() {
 				a.leftAsked = map[string]string{}
 			}
 			a.leftAsked[id] = path
-			a.askLeftWorktree(id)
+			a.askLeftWorktree(id, path)
 			return
 		}
 	}
 }
 
-// askLeftWorktree asks whether the worktree session id moved off goes, as
-// askCloseWorktree asks of a session that closes. A worktree a session
-// works in stays, unasked.
-func (a *App) askLeftWorktree(id string) {
+// askLeftWorktree asks whether the worktree at path, which session id
+// moved off, goes, as askCloseWorktree asks of a session that closes. A
+// worktree a session works in stays, unasked. The answer is for that
+// worktree alone: the session may leave another before it is given.
+func (a *App) askLeftWorktree(id, path string) {
 	s, h := a.session(id), a.hostOf(id)
 	cl := h.cl
 	if s == nil || cl == nil {
+		delete(a.leftAsked, id)
 		return
 	}
 	name := s.DisplayName(a.set.SessionName)
 	go func() {
 		var wc proto.WorktreeCheck
-		err := cl.Call("worktree.left.check", proto.IDParams{ID: id}, &wc)
+		err := cl.Call("worktree.left.check", proto.LeftParams{ID: id, Path: path}, &wc)
 		a.update(func() {
 			if err != nil || a.session(id) == nil {
 				return
 			}
-			keep := func() { a.call(id, "worktree.left", proto.LeftParams{ID: id}, func(error) {}) }
+			keep := func() { a.call(id, "worktree.left", proto.LeftParams{ID: id, Path: path}, func(error) {}) }
 			if wc.Shared {
 				keep()
 				return
 			}
 			remove := func(force bool) func() {
 				return func() {
-					a.call(id, "worktree.left", proto.LeftParams{ID: id, Remove: true, Force: force}, func(err error) {
+					a.call(id, "worktree.left", proto.LeftParams{ID: id, Path: path, Remove: true, Force: force}, func(err error) {
 						if err != nil {
 							a.toast(locales.WorktreeRemoveFailed(err.Error()))
+							// It stays, with its question: asked anew, of
+							// what it holds by now.
+							delete(a.leftAsked, id)
 						}
 					})
 				}

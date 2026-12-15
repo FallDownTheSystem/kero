@@ -36,7 +36,9 @@ func (a *App) askCloseWorktree(id string, closed func()) {
 				return
 			}
 			remove := func(force bool) func() {
-				return func() { a.endSession(id, proto.CloseParams{ID: id, RemoveWorktree: true, Force: force}, closed) }
+				return func() {
+					a.endSession(id, proto.CloseParams{ID: id, RemoveWorktree: true, Force: force, Worktree: wc.Path}, closed)
+				}
 			}
 			a.confirm = worktreeQuestion(locales.WorktreeRemoveTitle(name), h.shortDir(wc.Path), wc, keep, remove)
 		})

@@ -194,7 +194,12 @@ func worktreeLosses(wt proto.Worktree, shared bool) (proto.WorktreeCheck, error)
 	defer cancel()
 	r, err := git.Open(ctx, wt.Path)
 	if err != nil {
-		return wc, nil // gone already: nothing to lose
+		if _, serr := os.Stat(wt.Path); os.IsNotExist(serr) {
+			return wc, nil // gone already: nothing to lose
+		}
+		// There, but not to be read: what it holds isn't known to be
+		// nothing.
+		return wc, fmt.Errorf("reading the worktree %s: %w", proto.ShortDir(wt.Path), err)
 	}
 	st, err := r.State(ctx, wt.Branch, wt.Base)
 	if err != nil {
@@ -205,8 +210,15 @@ func worktreeLosses(wt proto.Worktree, shared bool) (proto.WorktreeCheck, error)
 }
 
 // worktreeSharedLocked reports whether a session besides s works in the
-// worktree at path; d.mu is held.
+// worktree at path, or is on its way to it; d.mu is held.
 func (d *Daemon) worktreeSharedLocked(s *session, path string) bool {
+	skip := ""
+	if s != nil {
+		skip = s.id
+	}
+	if movingTo(path, skip) {
+		return true
+	}
 	for _, o := range d.sessions {
 		if o == s {
 			continue
@@ -250,6 +262,11 @@ func (d *Daemon) closeSessionAs(p proto.CloseParams) error {
 	if err != nil {
 		return err
 	}
+	if p.Worktree != "" && !sameDir(wc.Path, p.Worktree) {
+		// The session moved since the user was asked: what they said of
+		// the worktree it had then is nothing said of this one.
+		return d.removeSession(p.ID)
+	}
 	// Its branch stays unless merged, with its commits: only what isn't
 	// committed would be lost.
 	if !wc.Shared && !p.Force && wc.Files > 0 {
@@ -278,11 +295,17 @@ func (d *Daemon) closeSessionAs(p proto.CloseParams) error {
 // done (worktreeInUse).
 func (d *Daemon) markRemoving(path string) (done func()) {
 	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.markRemovingLocked(path)
+}
+
+// markRemovingLocked is markRemoving with d.mu held, as by one that found
+// under it that no session works in the worktree; done takes d.mu itself.
+func (d *Daemon) markRemovingLocked(path string) (done func()) {
 	if d.removing == nil {
 		d.removing = map[string]int{}
 	}
 	d.removing[path]++
-	d.mu.Unlock()
 	return func() {
 		d.mu.Lock()
 		if d.removing[path]--; d.removing[path] <= 0 {

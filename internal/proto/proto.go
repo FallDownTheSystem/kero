@@ -383,8 +383,8 @@ type Session struct {
 	// work in, nil for none.
 	Worktree *Worktree `json:"worktree,omitempty"`
 	// Left is the worktree kero made for the session that it moved off
-	// (HandoffParams), until the user says whether it stays or goes
-	// (LeftParams); nil for none.
+	// (HandoffParams), the first of them, until the user says whether it
+	// stays or goes (LeftParams); nil for none.
 	Left *Worktree `json:"left,omitempty"`
 	// Review is the pull request the session was started to review, from
 	// the Review view; nil for any other session.
@@ -927,11 +927,14 @@ type (
 	// CloseParams closes a session; RemoveWorktree removes the worktree
 	// kero made for it too, unless another session works in it, and
 	// unless changes it would lose (WorktreeCheck.Files) need Force.
+	// Worktree is the worktree the user was asked of, when one was: the
+	// session's own by now being another, as after a move, stays.
 	// By is the pane that asks, as an agent's kero close: a child its
 	// own orchestrator closes isn't reported to it as closed.
 	CloseParams struct {
 		ID             string `json:"id"`
 		RemoveWorktree bool   `json:"removeWorktree,omitempty"`
+		Worktree       string `json:"worktree,omitempty"`
 		Force          bool   `json:"force,omitempty"`
 		By             string `json:"by,omitempty"`
 	}

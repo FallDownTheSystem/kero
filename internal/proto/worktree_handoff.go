@@ -35,12 +35,14 @@ type (
 		Left    bool     `json:"left,omitempty"`
 		Others  []string `json:"others,omitempty"`
 	}
-	// LeftParams answer for the worktree session ID left (Session.Left):
+	// LeftParams answer for the worktree session ID left (Session.Left),
+	// the one at Path, as the user was asked of it, else the first:
 	// Remove removes it, as closing its session would, unless a session
 	// works in it, and unless changes it would lose need Force; without
 	// Remove it stays, and is the session's no more.
 	LeftParams struct {
 		ID     string `json:"id"`
+		Path   string `json:"path,omitempty"`
 		Remove bool   `json:"remove,omitempty"`
 		Force  bool   `json:"force,omitempty"`
 	}

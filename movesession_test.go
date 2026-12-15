@@ -68,8 +68,7 @@ func TestMoveToWorktree(t *testing.T) {
 	tt.Frame()
 
 	s.Panes[1].Agent, s.Panes[1].Git = "claude", &proto.GitInfo{Root: "/tmp", Branch: "main"}
-	a.moveTargets("b")
-	frameUntil(t, tt, "the worktrees", func() bool { return a.move.loaded })
+	// The menu lists the worktrees as it first opens, with none read yet.
 	menu()
 	if err := tt.ChooseMenuItem(locales.SessionMoveToWorktree(), locales.MoveMainCheckout("main")); err == nil {
 		t.Error("moved to the checkout the session works in")
@@ -130,19 +129,24 @@ func TestMoveToWorktree(t *testing.T) {
 	if a.confirm.title != locales.WorktreeLeftTitle("mover") || a.confirm.action != locales.WorktreeRemove() {
 		t.Errorf("asked %q, %q", a.confirm.title, a.confirm.action)
 	}
-	asked := a.confirm
-	a.askLeftWorktrees()
-	if a.confirm != asked {
-		t.Error("asked again")
-	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	select {
 	case p := <-lefts:
-		if p.ID != "s1" || !p.Remove || p.Force {
+		if p.ID != "s1" || p.Path != wt || !p.Remove || p.Force {
 			t.Errorf("answered %+v", p)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no answer")
+	}
+	// Asked of it once: the session's state coming again asks nothing.
+	a.confirm = nil
+	a.askLeftWorktrees()
+	for range 20 {
+		tt.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a.confirm != nil {
+		t.Error("asked again")
 	}
 }

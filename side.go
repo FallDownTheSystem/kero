@@ -548,7 +548,6 @@ func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
 		default:
 			a.changesSide(c, pal, s)
 		}
-		a.nameView(c, pal)
 	})
 	if body.Shortcut(0, ui.KeyEscape) {
 		a.focusTerminal()

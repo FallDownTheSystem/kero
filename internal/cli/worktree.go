@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"kero/internal/client"
@@ -50,10 +51,12 @@ func worktreeCommand(c *client.Client, args []string) error {
 	to := ""
 	if !f.set["main"] {
 		to = f.pos[0]
-		// A folder, as ../repo-fix or .kero/worktrees/fix: a branch's name
-		// with a slash is none that exists.
+		// A folder, as ../repo-fix or .kero/worktrees/fix: a checkout's,
+		// which has a .git, as a folder that a branch feature/login shares
+		// its name with has none.
 		if strings.ContainsAny(to, `/\`) || strings.HasPrefix(to, "~") {
-			if dir := hereFile(to, onHost); isDir(dir) {
+			dir := hereFile(to, onHost)
+			if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 				to = dir
 			}
 		}
@@ -74,6 +77,9 @@ func worktreeCommand(c *client.Client, args []string) error {
 		return printJSON(res)
 	}
 	branch := cmp.Or(res.Branch, "no branch")
+	// A kerod from before a session could move to a checkout that is
+	// there tells no From, and made every worktree it answers with.
+	res.Made = res.Made || res.From == ""
 	switch {
 	case res.Made && res.Base != "":
 		fmt.Printf("Made the worktree %s, on the new branch %s from %s.\n", res.Path, branch, res.Base)
@@ -113,10 +119,4 @@ func worktreeCommand(c *client.Client, args []string) error {
 		fmt.Printf("%s was this session's own worktree: Kero asks the user whether it stays or goes.\n", res.From)
 	}
 	return nil
-}
-
-// isDir tells whether path is a folder that exists.
-func isDir(path string) bool {
-	st, err := os.Stat(path)
-	return err == nil && st.IsDir()
 }

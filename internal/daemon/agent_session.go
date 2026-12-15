@@ -15,33 +15,31 @@ const noConversation = "runs no agent's conversation that kero resumes: kero ski
 // agentSessionOf is the conversation of the agent in pn, to resume: the
 // one its hook told (pane.agentSession), else, as of an agent whose hook
 // isn't installed where its launcher looks, or failed, the one Claude
-// Code itself records for its process under the pane's shell, which the
-// pane keeps from then on.
+// Code itself records for its process under the pane's shell. That one is
+// read anew each time, and the pane doesn't keep it: without the hook,
+// nothing tells when the agent goes on to another conversation.
 func (d *Daemon) agentSessionOf(pn *pane) (proto.AgentSession, bool) {
-	pn.mu.Lock()
-	var as proto.AgentSession
-	if pn.info.AgentSession != nil {
-		as = *pn.info.AgentSession
+	told := func() (as proto.AgentSession, agent string, shell, fg int) {
+		pn.mu.Lock()
+		defer pn.mu.Unlock()
+		if pn.info.AgentSession != nil {
+			as = *pn.info.AgentSession
+		}
+		return as, pn.info.Agent, pn.shellPID, pn.fgPGID
 	}
-	agent, shell := pn.info.Agent, pn.shellPID
-	pn.mu.Unlock()
+	as, agent, shell, fg := told()
 	if resumable(&as) {
 		return as, true
 	}
 	if agent != "claude" {
 		return as, false
 	}
-	found := proto.AgentSession{Agent: agent, ID: claudeSessionUnder(shell)}
-	if !resumable(&found) {
-		return as, false
+	found := proto.AgentSession{Agent: agent, ID: claudeSessionUnder(shell, fg)}
+	// The hook's word, come while the files were read, is the last.
+	if as, _, _, _ := told(); resumable(&as) {
+		return as, true
 	}
-	pn.mu.Lock()
-	if pn.info.AgentSession == nil && pn.info.Agent == agent {
-		pn.info.AgentSession = &found
-	}
-	pn.mu.Unlock()
-	d.changed()
-	return found, true
+	return found, resumable(&found)
 }
 
 // claudeConfigDir is the folder Claude Code keeps its conversations and
@@ -56,13 +54,15 @@ func claudeConfigDir() string {
 // claudeSessionUnder is the conversation of the Claude Code that runs
 // under the process shell, "" for none: Claude Code writes a file for
 // each of its processes, sessions/<pid>.json, with its conversation. Of
-// several, as one that another started, it is the nearest to the shell's.
-func claudeSessionUnder(shell int) string {
+// several, it is the one of the pane's foreground program fg, or of a
+// process in line with it, as a shim and the program it starts are; else
+// the nearest to the shell, as the outer of one that another started.
+func claudeSessionUnder(shell, fg int) string {
 	if shell <= 0 {
 		return ""
 	}
 	files, _ := filepath.Glob(filepath.Join(claudeConfigDir(), "sessions", "*.json"))
-	id, nearest := "", 0
+	id, nearest, front := "", 0, false
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -75,8 +75,13 @@ func claudeSessionUnder(shell int) string {
 		if json.Unmarshal(b, &rec) != nil || rec.Session == "" {
 			continue
 		}
-		if n := generationsBelow(rec.PID, shell); n > 0 && (id == "" || n < nearest) {
-			id, nearest = rec.Session, n
+		n := generationsBelow(rec.PID, shell)
+		if n == 0 {
+			continue
+		}
+		inFront := fg > 0 && (rec.PID == fg || generationsBelow(rec.PID, fg) > 0 || generationsBelow(fg, rec.PID) > 0)
+		if id == "" || inFront && !front || inFront == front && n < nearest {
+			id, nearest, front = rec.Session, n, inFront
 		}
 	}
 	return id
