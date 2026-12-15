@@ -5,6 +5,30 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.15
+
+- A session moves, with its agent's conversation, between the checkouts
+  of its repository, as often as you like: into a new worktree, into a
+  worktree that is there already, and back to the main checkout. Before,
+  it could move once, into a new worktree only. `kero worktree handoff
+  <branch>` moves into the worktree that has the branch checked out, and
+  makes one when none has; a worktree's folder names it too; `--main`
+  moves to the main checkout; `--pane <id>` moves another session's agent.
+  The command says how many uncommitted files stay behind
+- The sidebar's menu of a session has **Move to Worktree**: New
+  Worktree…, each of the repository's worktrees, and Main Checkout
+- When a session moves off the worktree Kero made for it, Kero asks
+  whether that worktree goes, as it does when the session closes. A
+  session that moves into a worktree that was there already doesn't own
+  it: closing the session never removes it
+- A Claude Code that told Kero no conversation, as one whose launcher
+  keeps its settings in a folder without Kero's hook, can move too: Kero
+  reads its conversation from Claude Code's own record of its sessions.
+  Before, `kero worktree handoff` refused such a pane with "runs no
+  agent's conversation that kero resumes"
+- Kero's agent skill describes the moves; an installed skill follows the
+  update by itself
+
 ## 2.1.36-fork.14
 
 - A pull request of a project's additional directory is acted on in that
