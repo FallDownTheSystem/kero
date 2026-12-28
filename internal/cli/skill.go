@@ -156,7 +156,7 @@ func skillCmd(args []string) error {
 		}
 		return nil
 	}
-	return usageErr("kero skill setup|show [<file>]|status|remove [--agent claude|codebuddy|codex|pi|omp|pig|opencode|agents] [--dry-run]")
+	return usageErr("kero skill setup|show [<file>]|status|remove [--agent claude|codebuddy|codex|pi|omp|pig|opencode|agy|agents] [--dry-run]")
 }
 
 func sortedKeys(m map[string]string) []string {
@@ -242,18 +242,30 @@ func staleSkillFiles(dir string) []string {
 			}
 			continue
 		}
-		f, err := os.Open(p)
-		if err != nil {
-			continue
-		}
-		head := make([]byte, len(skillMark))
-		_, err = io.ReadFull(f, head)
-		f.Close()
-		if err == nil && string(head) == skillMark {
+		if marked(p) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// marked tells a reference file that kero wrote.
+func marked(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, len(skillMark))
+	_, err = io.ReadFull(f, head)
+	return err == nil && string(head) == skillMark
+}
+
+// markedSkill tells a skill directory that kero wrote, by its reference
+// files.
+func markedSkill(dir string) bool {
+	files, _ := filepath.Glob(filepath.Join(dir, "reference", "*.md"))
+	return slices.ContainsFunc(files, marked)
 }
 
 // writeSkill installs the skill in an agent's directory: each of its
@@ -322,7 +334,7 @@ func removeSkill(dir string) error {
 // links. It installs nothing that isn't.
 func SyncSkill() {
 	synced := false
-	for _, dir := range skillDirs("") {
+	for agent, dir := range skillDirs("") {
 		p := filepath.Join(dir, "SKILL.md")
 		if t, err := os.Readlink(p); err == nil {
 			if t == skillFile() {
@@ -333,7 +345,9 @@ func SyncSkill() {
 			}
 			continue // or another Kero's
 		}
-		if _, err := os.Stat(p); err == nil && adoptCopies() && skillState(dir) != "current" {
+		// Older keros, whose copies had no reference files, wrote none for
+		// agy: a skill there without is the user's own.
+		if _, err := os.Stat(p); err == nil && adoptCopies() && skillState(dir) != "current" && (agent != "agy" || markedSkill(dir)) {
 			writeSkill(dir)
 		}
 	}
@@ -355,19 +369,19 @@ var adoptCopies = func() bool { return proto.Name() == "kero" && os.Getenv("KERO
 
 // hooksFor returns the hooks that go with an --agent: Claude Code's and
 // CodeBuddy Code's, and Codex's, Pi's, OMP's, PiG's and OpenCode's with
-// the skill they share.
+// the skill they share; and agy's.
 func hooksFor(agent string) []integration {
 	switch agent {
-	case "", "claude", "codebuddy", "codex", "pi", "omp", "pig", "opencode", "agents":
+	case "", "claude", "codebuddy", "codex", "pi", "omp", "pig", "opencode", "agy", "agents":
 		return agentHooks(agent)
 	}
 	return nil
 }
 
 // skillDirs returns where agents read skills: Claude Code's, CodeBuddy
-// Code's, and the shared one of Codex, OpenCode and others. CodeBuddy
-// Code's is left out when CodeBuddy Code is not installed, so that Kero
-// makes no directory of its own for it.
+// Code's, agy's, and the shared one of Codex, OpenCode and others.
+// CodeBuddy Code's and agy's are left out when they are not installed, so
+// that Kero makes no directory of its own for them.
 func skillDirs(agent string) map[string]string {
 	home := proto.Home()
 	claude := os.Getenv("CLAUDE_CONFIG_DIR")
@@ -378,7 +392,9 @@ func skillDirs(agent string) map[string]string {
 	if codebuddy == "" {
 		codebuddy = filepath.Join(home, ".codebuddy")
 	}
+	gemini := filepath.Join(home, ".gemini")
 	all := map[string]string{
+		"agy":       filepath.Join(gemini, "config", "skills", "kero"),
 		"claude":    filepath.Join(claude, "skills", "kero"),
 		"codebuddy": filepath.Join(codebuddy, "skills", "kero"),
 		"agents":    filepath.Join(home, ".agents", "skills", "kero"),
@@ -394,13 +410,16 @@ func skillDirs(agent string) map[string]string {
 	if st, err := os.Stat(codebuddy); err != nil || !st.IsDir() {
 		delete(all, "codebuddy")
 	}
+	if !agyInstalled(gemini) {
+		delete(all, "agy")
+	}
 	return all
 }
 
 // SkillState is where a skill for agents is, and whether it is current,
 // with the hooks that go with it.
 type SkillState struct {
-	Agent string // "claude", "codebuddy", or "agents" (Codex, OpenCode, Pi…)
+	Agent string // "claude", "codebuddy", "agy", or "agents" (Codex, OpenCode, Pi…)
 	Dir   string
 	State string // "current", "outdated" (or partly installed) or "missing"
 }
@@ -409,7 +428,7 @@ type SkillState struct {
 // of agent.
 func SkillStates() []SkillState {
 	var out []SkillState
-	for _, agent := range []string{"claude", "codebuddy", "agents"} {
+	for _, agent := range []string{"claude", "codebuddy", "agy", "agents"} {
 		dir := skillDirs("")[agent]
 		if dir == "" {
 			continue // not installed

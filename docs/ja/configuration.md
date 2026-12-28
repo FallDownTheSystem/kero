@@ -162,6 +162,7 @@ Kero はこれらを `# kero-wash:`、`# kero-glow:`、`# kero-highlight:`、`# 
 | `resume-command-codex` |  | Codex について同じ。空なら `codex resume {session}` |
 | `resume-command-pi` |  | Pi について同じ。空なら `pi --session {session}` |
 | `resume-command-opencode` |  | OpenCode について同じ。空なら `opencode --session {session}` |
+| `resume-command-agy` |  | Antigravity CLI について同じ。空なら `agy --conversation {session}` |
 
 ## ホスト
 

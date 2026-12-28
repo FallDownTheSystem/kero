@@ -101,7 +101,7 @@ CLI では `kero projects --json` の `canMarkInactive` が `true` のプロジ�
 - Kero を終了しても、すべてのセッションは動き続けます。
 - もう一度 Kero を開くと、スクロールバックも含め、すべてのセッションが元のまま表示されます。
 - 再起動のあとなど kerod 自体が再起動すると、Kero はセッションをそれぞれのディレクトリで再び開始します。`restore-sessions = false` でオフにできます。
-- そのエージェント向けに [Kero のスキル](./agents.md#install-the-skill)をセットアップしてあれば、Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG、OpenCode が動いていたペインは、エージェント自身の再開オプションと同じように会話を再開します。ほかのプログラムは勝手に再起動しません: そのペインはシェルに戻ります。`resume-agents = false` でオフにできます。
+- そのエージェント向けに [Kero のスキル](./agents.md#install-the-skill)をセットアップしてあれば、Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG、OpenCode、Antigravity CLI が動いていたペインは、エージェント自身の再開オプションと同じように会話を再開します。ほかのプログラムは勝手に再起動しません: そのペインはシェルに戻ります。`resume-agents = false` でオフにできます。
 
 ```sh
 kero daemon status       # kerod は動いている？
@@ -115,7 +115,7 @@ kero daemon stop         # 停止する: ペインのプログラムは終了す
 
 ## 過去の会話
 
-そのエージェント向けに [Kero のスキル](./agents.md#install-the-skill)をセットアップしてあれば、Kero はペインで動いた Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG、OpenCode の会話を覚えています。セッションを閉じたあとでも、その会話を再開できます。
+そのエージェント向けに [Kero のスキル](./agents.md#install-the-skill)をセットアップしてあれば、Kero はペインで動いた Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG、OpenCode、Antigravity CLI の会話を覚えています。セッションを閉じたあとでも、その会話を再開できます。
 
 - <kbd>⌘</kbd> <kbd>P</kbd> は**最近の会話**に直近のいくつかを表示し、入力すると古いものも見つけます。
 - **セッション › 会話を再開…**（<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>O</kbd>）はすべてを表示します。
@@ -154,4 +154,4 @@ kero resume 13b9         # ID、その先頭部分、または名前で再開
 - `agent:codex` や `agent:claude,pi` でそのエージェントの会話に絞り、`agent:!pi` や `-agent:pi` で除外します。`dir:kero` でパスに `kero` を含むフォルダの会話に絞ります。
 - `date:today`、`date:yesterday`、`date:week`、`date:month` で新しいものに絞ります。`date:<2d` は過去 2 日間、`date:>1w` は 1 週間より前のものです。単位は `m`、`h`、`d`、`w`、`mo`、`y` です。
 
-`claude -p`、`codex exec`、サブエージェントのように、プログラムが動かした会話は除外されます。OpenCode は会話を Kero が読まないデータベースに保存するため、検索の対象外です。kerod は最初の検索のときにエージェントの履歴を読み、読んだ内容を状態の隣の `search.gob` に保存します。次からは、変わった履歴だけを読み直します。
+`claude -p`、`codex exec`、サブエージェントのように、プログラムが動かした会話は除外されます。OpenCode は会話を Kero が読まないデータベースに保存するため、検索の対象外です。Antigravity CLI の会話も、フォルダーやプログラムが動かしたかどうかがファイルからわからないため、対象外です。kerod は最初の検索のときにエージェントの履歴を読み、読んだ内容を状態の隣の `search.gob` に保存します。次からは、変わった履歴だけを読み直します。

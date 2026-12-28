@@ -294,6 +294,8 @@ func TestReviewArgs(t *testing.T) {
 		{"agent --prompt={prompt}", []string{"agent", "--prompt=" + prompt}},
 		{`claude -n "PR {number} by {author}" --`, []string{"claude", "-n", "PR 7 by ann", "--", prompt}},
 		{"claude --title {title}", []string{"claude", "--title", "Fix the \"parser\"", prompt}},
+		{"agy --mode plan", []string{"agy", "--mode", "plan", "--prompt-interactive", prompt}},
+		{"opencode", []string{"opencode", "--prompt", prompt}},
 	} {
 		if got := reviewArgs(tc.command, prompt, pr, ""); !slices.Equal(got, tc.want) {
 			t.Errorf("reviewArgs(%q) = %q, want %q", tc.command, got, tc.want)

@@ -47,6 +47,7 @@ var replyReaders = map[string]func(line []byte) (replyStep, []string){
 	"claude": claudeStep,
 	"codex":  codexStep,
 	"pi":     piStep,
+	"agy":    agyStep,
 }
 
 // LastReply is the last reply in conversation id of agent, of the
@@ -138,6 +139,10 @@ func transcriptPath(home, agent, id string) string {
 	case "pi":
 		dir := piDir(home)
 		patterns = []string{filepath.Join(dir, "*", "*"+id+".jsonl"), filepath.Join(dir, "*"+id+".jsonl")}
+	case "agy":
+		// The first holds long messages whole.
+		dir := filepath.Join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs")
+		patterns = []string{filepath.Join(dir, "transcript_full.jsonl"), filepath.Join(dir, "transcript.jsonl")}
 	}
 	for _, p := range patterns {
 		matches, _ := filepath.Glob(p)
@@ -333,6 +338,32 @@ func piStep(line []byte) (replyStep, []string) {
 		}
 		return stepText, texts
 	case "user", "toolResult", "bashExecution":
+		return stepStop, nil
+	}
+	return stepSkip, nil
+}
+
+// agyStep reads a step of an Antigravity CLI transcript: the model's
+// answers, each with what it said before the tools it calls; a prompt, a
+// tool's result, whose type is the tool's or none, or a message of the
+// system's that wakes the agent, as a background task's end, starts or
+// cuts a turn; its reminders and summaries are neither.
+func agyStep(line []byte) (replyStep, []string) {
+	var e struct {
+		Source    string            `json:"source"`
+		Type      string            `json:"type"`
+		Content   string            `json:"content"`
+		ToolCalls []json.RawMessage `json:"tool_calls"`
+	}
+	if json.Unmarshal(line, &e) != nil {
+		return stepSkip, nil
+	}
+	switch {
+	case e.Type == "PLANNER_RESPONSE" && len(e.ToolCalls) > 0:
+		return stepStop, nil
+	case e.Type == "PLANNER_RESPONSE":
+		return stepText, []string{e.Content}
+	case e.Source == "MODEL", e.Type == "USER_INPUT", e.Type == "SYSTEM_MESSAGE":
 		return stepStop, nil
 	}
 	return stepSkip, nil

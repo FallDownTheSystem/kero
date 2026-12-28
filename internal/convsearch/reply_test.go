@@ -78,6 +78,25 @@ func TestLastReply(t *testing.T) {
 		t.Fatalf("pi: %q, %v", r.Text, err)
 	}
 
+	logs := filepath.Join(home, ".gemini", "antigravity-cli", "brain", "a4", ".system_generated", "logs")
+	agy := []string{
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"go"}`,
+		`{"step_index":1,"source":"SYSTEM","type":"CONVERSATION_HISTORY"}`,
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","content":"Looking.","tool_calls":[{"name":"run_command"}]}`,
+		`{"step_index":3,"source":"MODEL","type":"GENERIC","content":"ok"}`,
+		`{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","content":"All of it."}`,
+		`{"step_index":5,"source":"SYSTEM","type":"EPHEMERAL_MESSAGE","content":"a reminder"}`,
+	}
+	write(filepath.Join(logs, "transcript_full.jsonl"), agy...)
+	write(filepath.Join(logs, "transcript.jsonl"), `{"source":"MODEL","type":"PLANNER_RESPONSE","content":"All…"}`)
+	if r, err := LastReply(home, "agy", "a4"); err != nil || r.Text != "All of it." {
+		t.Fatalf("agy: %q, %v", r.Text, err)
+	}
+	write(filepath.Join(logs, "transcript_full.jsonl"), append(agy, `{"step_index":6,"source":"SYSTEM","type":"SYSTEM_MESSAGE","content":"a task ended"}`)...)
+	if r, _ := LastReply(home, "agy", "a4"); r.Text != "" {
+		t.Fatalf("a new turn of agy's kept the old reply: %q", r.Text)
+	}
+
 	for _, c := range [][2]string{{"gemini", "c1"}, {"claude", "nope"}, {"claude", "../c1"}} {
 		if _, err := LastReply(home, c[0], c[1]); err != ErrNoTranscript {
 			t.Fatalf("%s %s: %v, want ErrNoTranscript", c[0], c[1], err)

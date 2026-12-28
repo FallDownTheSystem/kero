@@ -91,6 +91,10 @@ type pane struct {
 	// agent's updated hooks tell.
 	free                    bool
 	turned, freed, prompted time.Time
+	// hookSession is the agent's session its hook last told of here, since
+	// kerod started the pane: a resumed one is info's before a hook tells
+	// it (AgentSessionResult.New).
+	hookSession proto.AgentSession
 	// osc finds OSC 7501, 133 and 9;4 in the output; records are the
 	// programs' status reports (OSC 7501), by id, and reported tells that
 	// one came; progress is the last OSC 9;4 after "9;", as "4;1;40",

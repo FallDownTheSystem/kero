@@ -93,7 +93,7 @@ Sessions run in **kerod**, a daemon that the app starts on demand. Kero is a win
 - Quitting Kero leaves every session running.
 - Opening Kero again shows every session as it was, scrollback included.
 - After kerod itself restarts, such as after a reboot, Kero starts your sessions again in their directories. Turn this off with `restore-sessions = false`.
-- A pane that was running Claude Code, Codex, CodeBuddy Code, Pi, OMP, PiG or OpenCode resumes its conversation, as the agent's own resume option would, once [Kero's skill](./agents.md#install-the-skill) is set up for that agent. Other programs don't start again unasked: their pane comes back at a shell. Turn this off with `resume-agents = false`.
+- A pane that was running Claude Code, Codex, CodeBuddy Code, Pi, OMP, PiG, OpenCode or Antigravity CLI resumes its conversation, as the agent's own resume option would, once [Kero's skill](./agents.md#install-the-skill) is set up for that agent. Other programs don't start again unasked: their pane comes back at a shell. Turn this off with `resume-agents = false`.
 
 ```sh
 kero daemon status       # is kerod running?
@@ -105,7 +105,7 @@ kero daemon stop         # stop it: the programs in the panes end
 
 ## Past conversations
 
-Kero remembers the conversations of Claude Code, Codex, CodeBuddy Code, Pi, OMP, PiG and OpenCode that ran in its panes, once [Kero's skill](./agents.md#install-the-skill) is set up for the agent, so you can pick one up after its session is closed.
+Kero remembers the conversations of Claude Code, Codex, CodeBuddy Code, Pi, OMP, PiG, OpenCode and Antigravity CLI that ran in its panes, once [Kero's skill](./agents.md#install-the-skill) is set up for the agent, so you can pick one up after its session is closed.
 
 - <kbd>⌘</kbd> <kbd>P</kbd> lists the last few under **Recent Conversations**, and finds older ones as you type.
 - **Session › Resume Conversation…** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>O</kbd>) lists them all.
@@ -142,4 +142,4 @@ What it finds shows in place of the sessions, best first: a match in a title cou
 - `agent:codex` or `agent:claude,pi` keeps those agents' conversations, `agent:!pi` or `-agent:pi` leaves one out. `dir:kero` keeps those in a folder whose path has `kero`.
 - `date:today`, `date:yesterday`, `date:week` and `date:month` keep the newer ones; `date:<2d` those of the last two days, `date:>1w` those older than a week, in `m`, `h`, `d`, `w`, `mo` or `y`.
 
-Conversations that a program ran, as `claude -p`, `codex exec` and subagents do, are left out. OpenCode keeps its conversations in a database that Kero doesn't read, so they aren't searched. kerod reads the agents' histories as a search first asks, and keeps what it read in `search.gob` beside its state, to read again only the histories that changed.
+Conversations that a program ran, as `claude -p`, `codex exec` and subagents do, are left out. OpenCode keeps its conversations in a database that Kero doesn't read, so they aren't searched, nor are Antigravity CLI's, whose files don't tell their folder or whether a program ran them. kerod reads the agents' histories as a search first asks, and keeps what it read in `search.gob` beside its state, to read again only the histories that changed.

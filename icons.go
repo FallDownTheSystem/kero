@@ -103,7 +103,7 @@ var programIcons = map[string]*ui.SVG{}
 
 func init() {
 	for name, logo := range map[string]string{
-		"claude": "claude", "codex": "openai", "gemini": "googlegemini", "opencode": "opencode",
+		"claude": "claude", "codex": "openai", "gemini": "googlegemini", "agy": "googlegemini", "opencode": "opencode",
 		"amp": "amp", "cursor-agent": "cursor", "copilot": "githubcopilot", "qwen": "qwen",
 		"kimi": "kimi", "cline": "cline",
 		"node": "nodedotjs", "bun": "bun", "deno": "deno", "python": "python", "python3": "python",
@@ -137,6 +137,7 @@ func programIcon(p *proto.Pane) *ui.SVG {
 var agentColors = map[string]ui.Color{
 	"claude": ui.Hex("#d97757"),
 	"gemini": ui.Hex("#3186ff"),
+	"agy":    ui.Hex("#3186ff"),
 }
 
 // programColor is the color of a pane's program icon in the sidebar: a

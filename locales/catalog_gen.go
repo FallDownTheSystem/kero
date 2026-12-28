@@ -2522,11 +2522,11 @@ func (msgs Messages) SetResumeAgents() string {
 	return Catalog.Format(msgs.locale, "setResumeAgents", nil)
 }
 
-// SetResumeAgentsDetail says "Claude Code, Codex, Pi and OpenCode continue their conversations, once set up in Agents."
+// SetResumeAgentsDetail says "Claude Code, Codex, Pi, OpenCode and Antigravity continue their conversations, once set up in Agents."
 // in the language the app shows.
 func SetResumeAgentsDetail() string { return In(i18n.Locale()).SetResumeAgentsDetail() }
 
-// SetResumeAgentsDetail says "Claude Code, Codex, Pi and OpenCode continue their conversations, once set up in Agents."
+// SetResumeAgentsDetail says "Claude Code, Codex, Pi, OpenCode and Antigravity continue their conversations, once set up in Agents."
 // in the language of msgs.
 func (msgs Messages) SetResumeAgentsDetail() string {
 	return Catalog.Format(msgs.locale, "setResumeAgentsDetail", nil)

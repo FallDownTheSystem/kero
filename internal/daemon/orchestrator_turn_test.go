@@ -37,7 +37,36 @@ func (tr *turnRun) screen(status proto.Status, d time.Duration) {
 }
 
 func (tr *turnRun) end(p proto.TurnParams) {
-	tr.r.endTurnLocked("s1", p, tr.now)
+	tr.r.endTurnLocked("s1", p, false, tr.now)
+}
+
+// goesOn ends a turn whose agent goes on with a message.
+func (tr *turnRun) goesOn(p proto.TurnParams) {
+	tr.r.endTurnLocked("s1", p, true, tr.now)
+}
+
+// A turn that goes on with a message that waited is told with its reply,
+// though the agent never stops working, and so is the end of the next.
+func TestTurnEndGoesOn(t *testing.T) {
+	tr := newTurnRun(t)
+	tr.screen(proto.Working, 5*time.Second)
+	tr.goesOn(done)
+	tr.screen(proto.Working, 5*time.Second)
+	tr.want(1, "went on with the message", "Done. Push it?")
+	tr.end(proto.TurnParams{End: proto.TurnDone, Reply: "Pushed.", HasReply: true})
+	tr.screen(proto.Idle, 5*time.Second)
+	tr.want(1, "it is idle", "Pushed.")
+
+	// The next ends before the first is told: both are, in order.
+	tr.screen(proto.Working, 5*time.Second)
+	tr.goesOn(done)
+	tr.now = tr.now.Add(500 * time.Millisecond)
+	tr.end(proto.TurnParams{End: proto.TurnDone, Reply: "OK.", HasReply: true})
+	tr.screen(proto.Idle, 5*time.Second)
+	got := tr.lines()
+	if len(got) != 2 || !strings.Contains(got[0], "Done. Push it?") || !strings.Contains(got[1], "OK.") {
+		t.Fatalf("told %q", got)
+	}
 }
 
 // lines takes the lines reported so far.

@@ -222,6 +222,11 @@ func (d *Daemon) agentPane(pid int, agent, dir string) (found *pane, away bool) 
 		}
 		pid = procParent(pid)
 	}
+	if agent == "agy" {
+		// It has no service, and runs its hooks itself: one under no pane's
+		// shell is of an agy outside Kero's panes.
+		return nil, true
+	}
 	switch {
 	case len(pending) == 1:
 		return pending[0], true

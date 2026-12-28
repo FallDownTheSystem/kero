@@ -100,7 +100,7 @@ kero new -p my-app       # 按名称在某个项目中新建会话
 - 退出 Kero 后，所有会话仍在运行。
 - 再次打开 Kero，所有会话都保持原样，回滚缓冲也在。
 - kerod 自身重启之后（比如重启电脑后），Kero 会在原来的目录中重新启动你的会话。设置 `restore-sessions = false` 可以关闭这一行为。
-- 为某个智能体设置好 [Kero 的技能](./agents.md#install-the-skill)后，原先运行 Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG 或 OpenCode 的窗格会接着之前的对话继续，效果与智能体自带的恢复选项相同。其他程序不会擅自重新启动：它们的窗格会回到 shell。设置 `resume-agents = false` 可以关闭这一行为。
+- 为某个智能体设置好 [Kero 的技能](./agents.md#install-the-skill)后，原先运行 Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG、OpenCode 或 Antigravity CLI 的窗格会接着之前的对话继续，效果与智能体自带的恢复选项相同。其他程序不会擅自重新启动：它们的窗格会回到 shell。设置 `resume-agents = false` 可以关闭这一行为。
 
 ```sh
 kero daemon status       # kerod 是否在运行？
@@ -114,7 +114,7 @@ kero daemon stop         # 停止它：窗格中的程序会结束
 
 ## 过去的对话
 
-为智能体设置好 [Kero 的技能](./agents.md#install-the-skill)后，Kero 会记住在它的窗格中运行过的 Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG 和 OpenCode 对话，这样即使会话已经关闭，你也能接着继续。
+为智能体设置好 [Kero 的技能](./agents.md#install-the-skill)后，Kero 会记住在它的窗格中运行过的 Claude Code、Codex、CodeBuddy Code、Pi、OMP、PiG、OpenCode 和 Antigravity CLI 对话，这样即使会话已经关闭，你也能接着继续。
 
 - <kbd>⌘</kbd> <kbd>P</kbd> 在**最近的对话**下列出最近几个，输入时也能找到更早的。
 - **会话 › 恢复对话…**（<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>O</kbd>）列出全部。
@@ -153,4 +153,4 @@ kero resume 13b9         # 用 ID、ID 的前缀或名字恢复
 - `agent:codex` 或 `agent:claude,pi` 只保留这些智能体的对话，`agent:!pi` 或 `-agent:pi` 排除一个。`dir:kero` 只保留路径中含有 `kero` 的文件夹里的对话。
 - `date:today`、`date:yesterday`、`date:week` 和 `date:month` 只保留较新的对话；`date:<2d` 是最近两天的，`date:>1w` 是一周以前的，单位为 `m`、`h`、`d`、`w`、`mo` 或 `y`。
 
-由程序运行的对话（如 `claude -p`、`codex exec` 和子智能体）不在其中。OpenCode 把对话保存在 Kero 不读取的数据库中，因此不会被搜索。kerod 在第一次搜索时读取智能体的历史，并把读到的内容保存在状态旁边的 `search.gob` 中，之后只重新读取有变化的历史。
+由程序运行的对话（如 `claude -p`、`codex exec` 和子智能体）不在其中。OpenCode 把对话保存在 Kero 不读取的数据库中，因此不会被搜索。Antigravity CLI 的对话也不会被搜索，因为它的文件不说明所在文件夹，也不说明是否由程序运行。kerod 在第一次搜索时读取智能体的历史，并把读到的内容保存在状态旁边的 `search.gob` 中，之后只重新读取有变化的历史。

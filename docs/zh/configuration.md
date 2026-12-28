@@ -162,6 +162,7 @@ Kero 将它们存储在 `# kero-wash:`、`# kero-glow:`、`# kero-highlight:` �
 | `resume-command-codex` |  | Codex 的同类命令；留空则为 `codex resume {session}` |
 | `resume-command-pi` |  | Pi 的同类命令；留空则为 `pi --session {session}` |
 | `resume-command-opencode` |  | OpenCode 的同类命令；留空则为 `opencode --session {session}` |
+| `resume-command-agy` |  | Antigravity CLI 的同类命令；留空则为 `agy --conversation {session}` |
 
 ## 主机
 

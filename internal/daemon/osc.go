@@ -437,13 +437,17 @@ func (s *pane) onlyBlocked() bool {
 // answerable reports whether the blocks declared on the pane are ones a
 // message may answer: a question, or of no kind; not a permission or a
 // login, which typing would answer for the user. s.mu is held.
-func (s *pane) answerable() bool {
+func (s *pane) answerable() bool { return !s.heldBlock() && s.onlyBlocked() }
+
+// heldBlock reports a block no message answers, as on a permission or a
+// login; s.mu is held.
+func (s *pane) heldBlock() bool {
 	for _, r := range s.records {
 		if r.State == "blocked" && r.Kind != "" && r.Kind != "question" {
-			return false
+			return true
 		}
 	}
-	return s.onlyBlocked()
+	return false
 }
 
 // takeBack takes back, as messages reach the agent, the questions they

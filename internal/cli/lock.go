@@ -63,36 +63,43 @@ func slotKey(agent string, in hookInput) string {
 // so to the agent when it waited, or ran out of waiting. Outside Kero, or
 // on any trouble, it lets the command run at once.
 func holdHeavy(agent string, in hookInput, pane string) error {
-	cmd := heavyCommand(in)
-	set := settings.Load()
-	if cmd == "" || set.HeavySlots <= 0 || !heavy.Heavy(cmd, set.HeavyCommands) {
-		return nil
-	}
-	c, err := client.Connect(true)
-	if err != nil {
-		return nil
-	}
-	defer c.Close()
-	var r proto.SlotResult
-	p := proto.SlotParams{Pane: pane, PID: os.Getpid(), Agent: agent, Session: in.Session, Dir: in.Cwd,
-		Key: slotKey(agent, in), Command: cmd, Wait: heavyWait.Milliseconds()}
-	if c.Call("slot.take", p, &r) != nil || r.Off {
-		return nil
-	}
-	waited := time.Duration(r.Waited) * time.Millisecond
-	var note string
-	switch {
-	case !r.Got:
-		note = fmt.Sprintf("Kero held this command %s for a build slot (heavy-slots: %d builds and test runs at once over the machine) and then let it run without one, as the others still ran.", waited.Round(time.Second), set.HeavySlots)
-	case waited >= 2*time.Second:
-		note = fmt.Sprintf("Kero held this command %s for a build slot (heavy-slots), while other sessions built or ran tests: that wait is not the command's.", waited.Round(time.Second))
-	default:
+	note := heavyNote(agent, in, pane)
+	if note == "" {
 		return nil
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{"hookSpecificOutput": map[string]string{
 		"hookEventName":     "PreToolUse",
 		"additionalContext": note,
 	}})
+}
+
+// heavyNote is holdHeavy's hold, and what to tell the agent of it, "" for
+// nothing.
+func heavyNote(agent string, in hookInput, pane string) string {
+	cmd := heavyCommand(in)
+	set := settings.Load()
+	if cmd == "" || set.HeavySlots <= 0 || !heavy.Heavy(cmd, set.HeavyCommands) {
+		return ""
+	}
+	c, err := client.Connect(true)
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	var r proto.SlotResult
+	p := proto.SlotParams{Pane: pane, PID: os.Getpid(), Agent: agent, Session: in.Session, Dir: in.Cwd,
+		Key: slotKey(agent, in), Command: cmd, Wait: heavyWait.Milliseconds()}
+	if c.Call("slot.take", p, &r) != nil || r.Off {
+		return ""
+	}
+	waited := time.Duration(r.Waited) * time.Millisecond
+	switch {
+	case !r.Got:
+		return fmt.Sprintf("Kero held this command %s for a build slot (heavy-slots: %d builds and test runs at once over the machine) and then let it run without one, as the others still ran.", waited.Round(time.Second), set.HeavySlots)
+	case waited >= 2*time.Second:
+		return fmt.Sprintf("Kero held this command %s for a build slot (heavy-slots), while other sessions built or ran tests: that wait is not the command's.", waited.Round(time.Second))
+	}
+	return ""
 }
 
 // freeHeavy gives back the slot of a tool call, as it ends.

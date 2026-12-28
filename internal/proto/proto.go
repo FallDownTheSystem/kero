@@ -13,6 +13,7 @@ import (
 	"hash/fnv"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -360,7 +361,7 @@ func (c *Conversation) Label() string {
 }
 
 // AgentNames are the coding agents' names as they show them.
-var AgentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "codebuddy": "CodeBuddy Code", "pi": "Pi", "pig": "PiG", "opencode": "OpenCode"}
+var AgentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "codebuddy": "CodeBuddy Code", "pi": "Pi", "pig": "PiG", "opencode": "OpenCode", "agy": "Antigravity CLI"}
 
 // Session is a row of the sidebar: one task, with its terminals, its
 // panes, side by side. Its Pane fields are those of its lead pane, the
@@ -629,7 +630,8 @@ func (s *Session) hasTerminal() bool {
 }
 
 // CleanTitle strips the status glyphs agents put before their titles:
-// spinners (braille, stars) and bullets.
+// spinners (braille, stars) and bullets, and what agy puts there: how many
+// questions wait for the user, and its name.
 func CleanTitle(t string) string {
 	t = strings.TrimSpace(t)
 	for {
@@ -639,8 +641,16 @@ func CleanTitle(t string) string {
 		}
 		t = strings.TrimSpace(t[size:])
 	}
+	if m := agyTitleRe.FindStringSubmatch(t); m != nil {
+		if m[1] == "" {
+			return AgentNames["agy"]
+		}
+		return m[1]
+	}
 	return t
 }
+
+var agyTitleRe = regexp.MustCompile(`^(?:\d+ needs? you · )?Antigravity CLI(?: · (.+))?$`)
 
 // TitleBusy reports whether a title shows a spinner, as agents' titles do
 // while they work: a braille pattern, or a spinner's star.
@@ -1242,6 +1252,8 @@ type (
 	// orders it against the pane's other turns, as async hooks may come
 	// late; an older kero sends none. pane.prompted takes them too, of a
 	// prompt the agent was given (its UserPromptSubmit hook), End unset.
+	// Take: the hook can have the agent go on with a message, so it takes
+	// what waits for it (TurnResult).
 	TurnParams struct {
 		PID           int    `json:"pid"`
 		BySession     bool   `json:"bySession,omitempty"`
@@ -1255,6 +1267,14 @@ type (
 		HasBackground bool   `json:"hasBackground,omitempty"`
 		Error         string `json:"error,omitempty"`
 		At            int64  `json:"at,omitempty"`
+		Take          bool   `json:"take,omitempty"`
+	}
+	// TurnResult is what pane.turn gives a hook that asked to Take: the
+	// messages the agent is to go on with, as one, "" for none. The hook
+	// calls pane.taken on the same connection once it gave them; they wait
+	// again when the connection ends without.
+	TurnResult struct {
+		Message string `json:"message,omitempty"`
 	}
 	// ConversationParams names a conversation (Conversation), to resume
 	// in a session after After, of Cols and Rows, to forget, or to
@@ -1314,11 +1334,13 @@ type (
 		Marks []int  `json:"marks,omitempty"`
 	}
 	// AgentSessionResult is the pane told of, and its session; Away: the
-	// agent runs under none of kero's shells, and so do its commands.
+	// agent runs under none of kero's shells, and so do its commands; New:
+	// no hook told of this session in the pane before.
 	AgentSessionResult struct {
 		Pane    string `json:"pane"`
 		Session string `json:"session"`
 		Away    bool   `json:"away,omitempty"`
+		New     bool   `json:"new,omitempty"`
 	}
 	// ProjectParams name a project (ID), its name, and a directory: the
 	// project's own (project.create), or an additional one

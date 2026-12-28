@@ -345,6 +345,8 @@ func agentResume(a *proto.AgentSession) []string {
 		return []string{"codex", "resume", a.ID}
 	case "pi", "omp", "opencode", "pig":
 		return []string{a.Agent, "--session", a.ID}
+	case "agy":
+		return []string{"agy", "--conversation", a.ID}
 	}
 	return nil
 }

@@ -17,7 +17,7 @@ kero skill setup
 
 これで 2 つのものがインストールされます:
 
-- エージェントに CLI を教える **スキル**。Claude Code は `~/.claude/skills/kero` から、CodeBuddy Code は `~/.codebuddy/skills/kero` から、Codex、OpenCode などのエージェントは `~/.agents/skills/kero` から読み込みます。`SKILL.md` は短く、隣の `reference/` にある参照ファイルの一覧と、それぞれをいつ読むかだけを書いています。たとえば子セッションを始める前に `orchestrating.md`、オーケストレーターに報告する前に `reporting.md`、ハンドオフやマージの前に `worktrees-prs.md` です。エージェントはタスクに要るものだけを読みます。
+- エージェントに CLI を教える **スキル**。Claude Code は `~/.claude/skills/kero` から、CodeBuddy Code は `~/.codebuddy/skills/kero` から、Antigravity CLI（`agy`）は `~/.gemini/config/skills/kero` から、Codex、OpenCode などのエージェントは `~/.agents/skills/kero` から読み込みます。`SKILL.md` は短く、隣の `reference/` にある参照ファイルの一覧と、それぞれをいつ読むかだけを書いています。たとえば子セッションを始める前に `orchestrating.md`、オーケストレーターに報告する前に `reporting.md`、ハンドオフやマージの前に `worktrees-prs.md` です。エージェントはタスクに要るものだけを読みます。
 - エージェントがセッションを始めるときに実行される **フック**。エージェントに、どの Kero セッションとペインにいるかを伝えるので、それを調べる手間が省けます。また、名前のないセッションに `fix-login-redirect` のようなタスクにちなんだ名前を付けさせるので、あなたが付ける必要はありません。さらに、エージェント自身のセッションを Kero に伝えるので、再起動のあとなど kerod が再起動したとき、エージェントは[会話を再開](./sessions.md#kerod)します。同じフックはエージェントが各ターンを終えるときにも実行され、ターンの終わりとその返答を Kero に伝えます。そのため[オーケストレーター](./orchestrators.md)は、子の画面がアイドルに見えたときではなく、ターンが終わったときにそれを知ります。このときフックは何も出力せず、バックグラウンドで実行されるので、エージェントを待たせません。
 
 フックは、インストールされているエージェントごとに、それぞれが探す場所に置かれます:
@@ -31,12 +31,13 @@ kero skill setup
 | OMP            | 拡張機能 `~/.omp/agent/extensions/kero.ts`                                                           |
 | PiG            | 拡張機能 `~/.pig/agent/extensions/kero.ts`                                                           |
 | OpenCode       | プラグイン `~/.config/opencode/plugins/kero`                                                         |
+| Antigravity CLI | `~/.gemini/config/hooks.json` の `kero` という名前のフック（`SessionStart`、`PreInvocation`、`Stop`、`run_command` の `PreToolUse`、`PostToolUse`） |
 
 Claude Code のプラグインは Kero 自身のフォルダーにあり、プラグインマーケットプレイス `kero` として提供されます。セットアップ時に Claude Code の `claude plugin` コマンドでマーケットプレイスを追加してインストールします。Claude Code は各セッションの開始時にそこから読み込むため、Kero の更新に追従します。
 
 `CLAUDE_CONFIG_DIR`、`CODEBUDDY_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`PI_CONFIG_DIR`、`PIG_CODING_AGENT_DIR`、`PIG_HOME`、`XDG_CONFIG_HOME` でエージェントのファイルの場所が変わっている場合、Kero はそれに従い、各設定ファイルのほかの部分はそのままにします。
 
-1 つのエージェントだけをセットアップするには、`--agent` に `claude`、`codebuddy`、`codex`、`pi`、`omp`、`pig`、`opencode` のいずれかを渡します。セットアップは一度だけです: スキルの各ファイルは Kero 自身のコピーへのリンク（Developer Mode でない Windows ではコピー）で、Kero のアップデートに合わせて更新され、新しいスキルが加えたファイルは追加され、なくなったファイルは削除されます。スキルのフォルダーに置いたあなた自身のファイルはそのまま残ります。Pi、OMP、PiG、OpenCode のプラグインも Kero が最新に保ちます。`kero skill status` で、各部分が最新かどうかがわかります。古い Kero が入れた Claude Code や Codex のフックは、ターン終了や[ビルド](#builds-and-tests)のフックがまだないため「outdated」と表示されます。`kero skill setup` をもう一度実行するか、**設定 › エージェント** の **アップデート** で追加されます。
+1 つのエージェントだけをセットアップするには、`--agent` に `claude`、`codebuddy`、`codex`、`pi`、`omp`、`pig`、`opencode`、`agy` のいずれかを渡します。セットアップは一度だけです: スキルの各ファイルは Kero 自身のコピーへのリンク（Developer Mode でない Windows ではコピー）で、Kero のアップデートに合わせて更新され、新しいスキルが加えたファイルは追加され、なくなったファイルは削除されます。スキルのフォルダーに置いたあなた自身のファイルはそのまま残ります。Pi、OMP、PiG、OpenCode のプラグインも Kero が最新に保ちます。`kero skill status` で、各部分が最新かどうかがわかります。古い Kero が入れた Claude Code や Codex のフックは、ターン終了や[ビルド](#builds-and-tests)のフックがまだないため「outdated」と表示されます。`kero skill setup` をもう一度実行するか、**設定 › エージェント** の **アップデート** で追加されます。
 
 ```sh
 kero skill status    # インストール済みのものと、それが最新かどうか
@@ -52,6 +53,8 @@ kero skill remove    # スキルとフックをアンインストール（あな
 
 OpenCode はエージェントのコマンドをペインではなくバックグラウンドサービスで実行するので、`KERO_SESSION` と `KERO_PANE` がありません。代わりに Kero がエージェントにペインを伝え、エージェントはそれを対象として指定します。同じ理由で、OpenCode のエージェントからの `kero report` はそのペインに届きません。
 
+Antigravity CLI は、起動時ではなく会話の最初のプロンプトでフックを実行します。それまで Kero は、ペインがどの会話のものかを知りません。また、フックが終わるのを待つので、ターンの始めと終わりに少し時間がかかります。
+
 Kero の外では、フックは何もしません。
 
 <a id="how-agents-get-keros-messages"></a>
@@ -66,8 +69,9 @@ Kero はエージェントにメッセージを送ります: 子の報告を伝�
 | Codex        | Codex が独立したターンとして実行する `codex queue`。ターンを止めた後は、次のプロンプトまで Codex が保持します。 |
 | OpenCode     | OpenCode のバックグラウンドサービスが、ターンの後にキューへ入れたプロンプトとして届けます。 |
 | Pi、OMP      | Kero の拡張機能が独立したプロンプトとして、または進行中のターンの続きとして届けます。 |
+| Antigravity CLI | ターンの終わりに Kero の `Stop` フックが渡し、エージェントはそのメッセージで作業を続けます。すでにプロンプトに戻っているときは受け取り方法がないため、プロンプトに入力されます。 |
 
-あなた自身が送るもの（ページの回答、**セッションに送信…**、レビューの **エージェントに送信**）は、Claude Code にイベントとして届くことはありません。Claude はイベントをあなたの言葉とは受け取らず、あなたの回答どおりに動かないためです。代わりに、あなたの入力として Claude のプロンプトに入力されます。
+あなた自身が送るもの（ページの回答、**セッションに送信…**、レビューの **エージェントに送信**）は、Claude Code にイベントとして届くことはありません。Claude はイベントをあなたの言葉とは受け取らず、あなたの回答どおりに動かないためです。代わりに、あなたの入力として Claude のプロンプトに入力されます。フックからのメッセージがあなたの言葉にならない Antigravity CLI でも同じです。
 
 Claude Code は、バックグラウンドに送ったサブエージェントやシェルコマンドがまだ動いていても、ターンが終わればすぐにプロンプトに戻ります。そのときあなたも Kero も入力できます。エージェントはまだ作業中で、それらの結果は自分の次のターンで受け取るため、サイドバーと `kero wait` での状態は **working** のままです。Kero は、Claude Code の `Stop` フックでターンの終わりを知り、`UserPromptSubmit` フック、またはプロンプトを送る Enter で次のターンの始まりを知ります。まだ `Stop` フックがなかった Kero のフックのままだと、`kero skill setup` をもう一度実行するまで、メッセージはバックグラウンドの作業が終わるまで待ちます。
 
@@ -136,7 +140,7 @@ kero report done "Deployed to staging"
 
 複数のエージェントが同時にビルドやテストを走らせると、セッションの数に関係なくマシン全体が重くなります。そこで Kero は、すべてのセッションを通して同時に走るビルドとテストを `heavy-slots` 個（デフォルトは 2、**設定 › エージェント › ビルドとテスト**）に抑えます:
 
-- **Claude Code と Codex** は何もしなくてかまいません: Kero の `PreToolUse` フックが、`go test`、`npm run build`、`cargo check`、`pytest`、`make` などのビルドやテストのシェルコマンドを、スロットが空くまで開始前に待たせ、`PostToolUse` フックが終了時にスロットを返します。待ち時間はコマンドの前にあるので、エージェントのコマンドのタイムアウトにもテスト自身のタイムアウトにも数えられません。待っている間、サイドバーのセッションの行に*ビルドのスロット待ち*と順番が表示され、エージェントにはどれだけ待ったかが伝えられます。
+- **Claude Code、Codex、Antigravity CLI** は何もしなくてかまいません: Kero の `PreToolUse` フックが、`go test`、`npm run build`、`cargo check`、`pytest`、`make` などのビルドやテストのシェルコマンドを、スロットが空くまで開始前に待たせ、`PostToolUse` フックが終了時にスロットを返します。待ち時間はコマンドの前にあるので、エージェントのコマンドのタイムアウトにもテスト自身のタイムアウトにも数えられません。待っている間、サイドバーのセッションの行に*ビルドのスロット待ち*と順番が表示され、エージェントにはどれだけ待ったかが伝えられます。
 - **ほかのエージェントやスクリプト** はコマンドを包みます: `kero lock heavy -- go test ./...`。コマンドの実行中はスロットを持ち、どんな終わり方でも終了時に返します。その中の `kero lock heavy` はすぐに実行されます。
 
 永遠に待つことも、スロットのせいで失敗することもありません: コマンドは最大 9 分（または `kero lock heavy --timeout`）待ち、その後はそのまま実行されます。スロットは、コマンドの終了、エージェントのターンの終了、ペインを閉じたとき、またはバックグラウンドに回されたビルドなら 30 分後に戻ります。開発サーバーやウォッチャー（`npm run dev`、`--watch`、`go run`）は数えません。自分のコマンドは `heavy-command` で追加し、`!` で外せます。`heavy-slots = 0` でオフになります。

@@ -485,6 +485,7 @@ var keys = []key{
 	stringKey("resume-command-codex", "the command that resumes a Codex conversation, as resume-command-claude: empty for codex resume {session}", func(s *Settings) *string { return &s.ResumeCodex }),
 	stringKey("resume-command-pi", "the command that resumes a Pi conversation, as resume-command-claude: empty for pi --session {session}", func(s *Settings) *string { return &s.ResumePi }),
 	stringKey("resume-command-opencode", "the command that resumes an OpenCode conversation, as resume-command-claude: empty for opencode --session {session}", func(s *Settings) *string { return &s.ResumeOpenCode }),
+	stringKey("resume-command-agy", "the command that resumes an Antigravity CLI conversation, as resume-command-claude: empty for agy --conversation {session}", func(s *Settings) *string { return &s.ResumeAgy }),
 	{name: "host", doc: "another machine whose sessions the app shows, as name=address: [user@]host or ssh://… over SSH, wsl://distro, http(s)://… for kerod's tailnet listener; add remote-control after it to let its programs drive the app, and color=red, orange, amber, green, teal, blue, purple or pink to mark its sessions; repeat it", list: true,
 		get: func(s *Settings) []string {
 			var out []string

@@ -566,13 +566,15 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		pn.mu.Lock()
 		pn.info.AgentSession = as
 		id := pn.info.ID
+		isNew := pn.hookSession != *as
+		pn.hookSession = *as
 		pn.mu.Unlock()
 		d.changed()
 		d.mu.Lock()
 		sid := pn.sid
 		d.mu.Unlock()
 		d.noteConversations()
-		return proto.AgentSessionResult{Pane: id, Session: sid, Away: away}, nil
+		return proto.AgentSessionResult{Pane: id, Session: sid, Away: away, New: isNew}, nil
 
 	case "pane.turn", "pane.prompted":
 		var p proto.TurnParams
@@ -585,9 +587,16 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		if method == "pane.prompted" {
 			d.prompted(pn, p, time.Now())
-		} else {
-			d.turnEnded(pn, p, time.Now())
+			return true, nil
 		}
+		text, settle := d.turnEnded(pn, p, time.Now())
+		if settle != nil {
+			c.took(settle)
+		}
+		return proto.TurnResult{Message: text}, nil
+
+	case "pane.taken":
+		c.settled(true)
 		return true, nil
 
 	case "slot.take":

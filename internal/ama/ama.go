@@ -69,8 +69,8 @@ func Prompt(s settings.Settings) string {
 
 // SkillAgent is the kind of agent kero skill setup installs for, of an
 // agent's command: "claude" for Claude Code, "agents" for Codex, Pi, OMP
-// and OpenCode, which share theirs; "" for a command it can't tell, as an
-// alias, which takes both.
+// and OpenCode, which share theirs, "agy" for Antigravity's; "" for a
+// command it can't tell, as an alias, which takes all.
 func SkillAgent(command []string) string {
 	if len(command) == 0 {
 		return ""
@@ -78,8 +78,8 @@ func SkillAgent(command []string) string {
 	name := strings.ToLower(filepath.Base(command[0]))
 	name = strings.TrimSuffix(name, ".exe")
 	switch name {
-	case "claude":
-		return "claude"
+	case "claude", "agy":
+		return name
 	case "codex", "pi", "omp", "opencode":
 		return "agents"
 	}

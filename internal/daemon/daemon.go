@@ -794,7 +794,7 @@ func expandHome(p string) string {
 var agents = []string{
 	"claude", "codex", "gemini", "opencode", "amp", "aider", "cursor-agent", "droid",
 	"qwen", "goose", "crush", "copilot", "kiro-cli", "cline", "auggie", "kimi", "pi", "omp",
-	"codebuddy", "pig",
+	"codebuddy", "pig", "agy",
 }
 
 func detectAgent(name string, args []string) string {
@@ -841,6 +841,32 @@ type controlConn struct {
 	enc  *json.Encoder
 	out  chan proto.Message
 	done chan struct{}
+	// settle, called once, tells whether the hook on this connection gave
+	// its agent the messages it took (pane.turn, pane.taken).
+	settleMu sync.Mutex
+	settle   func(given bool)
+}
+
+// took keeps settle for the hook to call with pane.taken; the connection's
+// end calls it for one that didn't.
+func (c *controlConn) took(settle func(given bool)) {
+	c.settleMu.Lock()
+	c.settle = settle
+	c.settleMu.Unlock()
+	go func() {
+		<-c.done
+		c.settled(false)
+	}()
+}
+
+func (c *controlConn) settled(given bool) {
+	c.settleMu.Lock()
+	settle := c.settle
+	c.settle = nil
+	c.settleMu.Unlock()
+	if settle != nil {
+		settle(given)
+	}
 }
 
 func (c *controlConn) write(m proto.Message) {

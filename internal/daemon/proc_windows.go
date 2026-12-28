@@ -115,10 +115,13 @@ var (
 
 // processes returns the processes running, from a snapshot that the
 // panes' ticks share.
-func processes() []procEntry {
+func processes() []procEntry { return processesWithin(200 * time.Millisecond) }
+
+// processesWithin returns the processes of a snapshot no older than age.
+func processesWithin(age time.Duration) []procEntry {
 	snapMu.Lock()
 	defer snapMu.Unlock()
-	if time.Since(snapAt) < 200*time.Millisecond {
+	if time.Since(snapAt) < age {
 		return snapList
 	}
 	snapAt = time.Now()
@@ -185,11 +188,15 @@ func foreground(shell int) int {
 	return int(child)
 }
 
-// procParent returns a process's parent, 0 when it is gone.
+// procParent returns a process's parent, 0 when it is gone. One the shared
+// snapshot lacks may have started since, as a hook that calls at once: a
+// new snapshot tells.
 func procParent(pid int) int {
-	for _, e := range processes() {
-		if int(e.pid) == pid {
-			return int(e.parent)
+	for _, age := range []time.Duration{200 * time.Millisecond, 0} {
+		for _, e := range processesWithin(age) {
+			if int(e.pid) == pid {
+				return int(e.parent)
+			}
 		}
 	}
 	return 0

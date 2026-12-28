@@ -59,7 +59,8 @@ type reports struct {
 // reportAt, how long its transcript was then, -1 for none; replyAt,
 // where its last reply a report told of ends in its transcript, and
 // replyText, that reply. turn is the end of a turn its agent told of
-// (pane.turn), yet to be told, and hooked that its agent tells them;
+// (pane.turn), yet to be told, before the ends of turns before it that
+// went on with a message, and hooked that its agent tells them;
 // ended is when the last turn told of ended, whose work is no news.
 type kid struct {
 	parent, name string
@@ -71,6 +72,7 @@ type kid struct {
 	replyAt      int64
 	replyText    string
 	turn         *turnEnd
+	before       []*turnEnd
 	hooked       bool
 	ended        time.Time
 }
@@ -79,6 +81,8 @@ type kid struct {
 type turnEnd struct {
 	proto.TurnParams
 	at time.Time
+	// goesOn: the agent went on at once with a message that waited for it.
+	goesOn bool
 }
 
 // replyWait is how long after a child went idle its idle line waits for
@@ -494,25 +498,42 @@ func (d *Daemon) reportToParent(p proto.AgentSendParams) (proto.AgentSendResult,
 // turnEnded notes that pane pn's agent ended its turn, as its hook tells
 // at its end, so that a child's report tells the turn's end when it came
 // and with the reply it came with, not as its screen and transcript let
-// it be guessed. A turn end just told from the screen is that turn's.
-func (d *Daemon) turnEnded(pn *pane, p proto.TurnParams, now time.Time) {
+// it be guessed. A turn end just told from the screen is that turn's. A
+// hook that can have the agent go on gets the messages that wait for it,
+// which it goes on with, its prompt not free, once settle tells that it
+// gave them; without, the turn ended like any other.
+func (d *Daemon) turnEnded(pn *pane, p proto.TurnParams, now time.Time) (message string, settle func(given bool)) {
 	d.releaseTurnSlots(pn.info.ID)
-	pn.mu.Lock()
-	free := pn.turnEnded(hookTime(p, now))
-	pn.mu.Unlock()
-	if free {
-		// What waits for its prompt goes now, though its background
-		// tasks may keep it working (agentReady).
-		d.wakeMail()
+	ended := func(at time.Time, goesOn bool) {
+		if !goesOn {
+			pn.mu.Lock()
+			free := pn.turnEnded(at)
+			pn.mu.Unlock()
+			if free {
+				// What waits for its prompt goes now, though its background
+				// tasks may keep it working (agentReady).
+				d.wakeMail()
+			}
+		}
+		d.mu.Lock()
+		sid := pn.sid
+		d.mu.Unlock()
+		r := &d.reports
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.initLocked()
+		r.endTurnLocked(sid, p, goesOn, now)
 	}
-	d.mu.Lock()
-	sid := pn.sid
-	d.mu.Unlock()
-	r := &d.reports
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.initLocked()
-	r.endTurnLocked(sid, p, now)
+	if p.Take {
+		if text, give := d.takeMail(pn, now); text != "" {
+			return text, func(given bool) {
+				give(given)
+				ended(now, given)
+			}
+		}
+	}
+	ended(hookTime(p, now), false)
+	return "", nil
 }
 
 // prompted records that pane pn's agent was given a prompt (its
@@ -536,11 +557,22 @@ func hookTime(p proto.TurnParams, now time.Time) time.Time {
 	return now
 }
 
-// turnPane is the pane whose agent a turn's hook is of: the one that runs
-// its session, else, unless only that one will do (BySession), the agent
-// the hook's process runs under.
+// turnPane is the pane whose agent a turn's hook is of: the one whose shell
+// runs the hook, as two may run one session, else the one that runs its
+// session, else, unless only that one will do (BySession), the agent the
+// hook's process runs under.
 func (d *Daemon) turnPane(p proto.TurnParams) (*pane, error) {
-	if ids, ok := d.runningConversations()[proto.AgentSession{Agent: p.Agent, ID: p.Session}]; ok {
+	if !p.BySession {
+		if pn, away := d.agentPane(p.PID, p.Agent, p.Dir); pn != nil && !away {
+			pn.mu.Lock()
+			as := pn.info.AgentSession
+			pn.mu.Unlock()
+			if as != nil && as.Agent == p.Agent && as.ID == p.Session {
+				return pn, nil
+			}
+		}
+	}
+	if ids, ok :=d.runningConversations()[proto.AgentSession{Agent: p.Agent, ID: p.Session}]; ok {
 		if pn := d.findPane(ids[1]); pn != nil {
 			return pn, nil
 		}
@@ -560,8 +592,9 @@ func (d *Daemon) turnPane(p proto.TurnParams) (*pane, error) {
 	return nil, fmt.Errorf("no pane runs %s session %q", p.Agent, p.Session)
 }
 
-// endTurnLocked notes that child id's agent ended its turn; r.mu is held.
-func (r *reports) endTurnLocked(id string, p proto.TurnParams, now time.Time) {
+// endTurnLocked notes that child id's agent ended its turn, and whether it
+// goes on with a message it was given; r.mu is held.
+func (r *reports) endTurnLocked(id string, p proto.TurnParams, goesOn bool, now time.Time) {
 	k := r.kids[id]
 	if k == nil {
 		return
@@ -570,7 +603,10 @@ func (r *reports) endTurnLocked(id string, p proto.TurnParams, now time.Time) {
 	if !k.worked && now.Before(k.ended.Add(replyWait)) {
 		return
 	}
-	k.turn = &turnEnd{TurnParams: p, at: now}
+	if k.turn != nil && k.turn.goesOn {
+		k.before = append(k.before, k.turn)
+	}
+	k.turn = &turnEnd{TurnParams: p, at: now, goesOn: goesOn}
 }
 
 // indent puts a message's lines under its report's line.
@@ -740,11 +776,19 @@ func (r *reports) followLocked(id string, c childNow, now time.Time) {
 // turnLocked tells the end of child id's turn its agent told of, once it
 // held reportSettle; r.mu is held.
 func (r *reports) turnLocked(id string, c childNow, k *kid, now time.Time) {
+	for _, t := range k.before {
+		line, _ := idleLine(id, c, k, t)
+		k.ended, k.worked, k.reported = t.at, true, false
+		if line != "" {
+			r.addLocked(c.parent, id, line, now)
+		}
+	}
+	k.before = nil
 	t := k.turn
 	switch {
 	case t == nil:
 		return
-	case c.status == proto.Working && k.since.After(t.at):
+	case c.status == proto.Working && k.since.After(t.at) && !t.goesOn:
 		// It works again: a stop hook of its agent's went on with the
 		// turn, whose end is yet to come.
 		k.turn = nil
@@ -754,7 +798,8 @@ func (r *reports) turnLocked(id string, c childNow, k *kid, now time.Time) {
 	}
 	k.turn = nil
 	line, _ := idleLine(id, c, k, t)
-	k.ended, k.worked, k.reported = t.at, false, false
+	// One that goes on is in its next turn, whose end is news too.
+	k.ended, k.worked, k.reported = t.at, t.goesOn, false
 	if t.End == proto.TurnFailed {
 		k.told = proto.Failed
 	}
@@ -785,7 +830,10 @@ func idleLine(id string, c childNow, k *kid, t *turnEnd) (line string, retry boo
 	case t != nil && t.End == proto.TurnInterrupted:
 		return fmt.Sprintf("- session %s %s stopped: its turn was interrupted, and it is idle.", id, name), false
 	}
-	head := fmt.Sprintf("- session %s %s finished its turn: it is idle", id, name)
+	head, but := fmt.Sprintf("- session %s %s finished its turn: it is idle", id, name), ", but "
+	if t != nil && t.goesOn {
+		head, but = fmt.Sprintf("- session %s %s finished its turn, and went on with the message that waited for it", id, name), ", with "
+	}
 	bg := ""
 	switch {
 	case t != nil && t.HasBackground:
@@ -794,7 +842,7 @@ func idleLine(id string, c childNow, k *kid, t *turnEnd) (line string, retry boo
 		bg = backgroundWork(c.pane.readText(false, 0))
 	}
 	if bg != "" {
-		head += ", but " + bg + " still running"
+		head += but + bg + " still running"
 	}
 	var as *proto.AgentSession
 	if c.pane != nil {

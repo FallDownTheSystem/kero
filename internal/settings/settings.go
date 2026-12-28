@@ -107,14 +107,15 @@ type Settings struct {
 
 	// Agents
 	RemoteControl bool `json:"remoteControl"` // kero focus and kero do drive the app
-	// ResumeClaude, ResumeCodex, ResumePi and ResumeOpenCode resume each
-	// agent's conversation, in the user's shell, as their launchers and
-	// flags do: SessionPlaceholder in one is the conversation's id. "" for
-	// the agent's own resume (Resume).
+	// ResumeClaude, ResumeCodex, ResumePi, ResumeOpenCode and ResumeAgy
+	// resume each agent's conversation, in the user's shell, as their
+	// launchers and flags do: SessionPlaceholder in one is the
+	// conversation's id. "" for the agent's own resume (Resume).
 	ResumeClaude   string `json:"resumeClaude"`
 	ResumeCodex    string `json:"resumeCodex"`
 	ResumePi       string `json:"resumePi"`
 	ResumeOpenCode string `json:"resumeOpenCode"`
+	ResumeAgy      string `json:"resumeAgy"`
 	// Agents are the commands a new agent session may start, in the
 	// user's shell, as their aliases and flags have them: claude, cc,
 	// codex --full-auto; DefaultAgent is the one the New Session dialog
@@ -276,7 +277,7 @@ const SessionPlaceholder = "{session}"
 
 // ResumeAgents are the agents whose conversations Kero resumes, in the
 // order Settings shows their commands.
-var ResumeAgents = []string{"claude", "codex", "pi", "opencode"}
+var ResumeAgents = []string{"claude", "codex", "pi", "opencode", "agy"}
 
 // Resume returns the user's command that resumes an agent's
 // conversations, nil for an agent with none to set.
@@ -290,6 +291,8 @@ func (s *Settings) Resume(agent string) *string {
 		return &s.ResumePi
 	case "opencode":
 		return &s.ResumeOpenCode
+	case "agy":
+		return &s.ResumeAgy
 	}
 	return nil
 }

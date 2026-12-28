@@ -401,7 +401,7 @@
   "setRestoreSessions": "Restore sessions after a restart",
   "setRestoreSessionsDetail": "If the background service stops, as when the Mac restarts, sessions start again in their folders, under their history.",
   "setResumeAgents": "Resume agents",
-  "setResumeAgentsDetail": "Claude Code, Codex, Pi and OpenCode continue their conversations, once set up in Agents.",
+  "setResumeAgentsDetail": "Claude Code, Codex, Pi, OpenCode and Antigravity continue their conversations, once set up in Agents.",
   "setStartup": "Startup",
   "setOpenAtLogin": "Open Kero at login",
   "setLoginFailed": "Couldn’t change it: {error}",

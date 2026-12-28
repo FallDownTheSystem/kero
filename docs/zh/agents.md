@@ -16,7 +16,7 @@ kero skill setup
 
 这会安装两样东西：
 
-- 一个**技能**，教智能体使用命令行。Claude Code 从 `~/.claude/skills/kero` 读取，CodeBuddy Code 从 `~/.codebuddy/skills/kero` 读取；Codex、OpenCode 等智能体从 `~/.agents/skills/kero` 读取。它的 `SKILL.md` 很短：列出旁边 `reference/` 中的参考文件，并说明各在何时阅读，例如启动子会话前读 `orchestrating.md`，向编排器报告前读 `reporting.md`，交接或合并前读 `worktrees-prs.md`。智能体只读任务需要的那些。
+- 一个**技能**，教智能体使用命令行。Claude Code 从 `~/.claude/skills/kero` 读取，CodeBuddy Code 从 `~/.codebuddy/skills/kero` 读取，Antigravity CLI（`agy`）从 `~/.gemini/config/skills/kero` 读取；Codex、OpenCode 等智能体从 `~/.agents/skills/kero` 读取。它的 `SKILL.md` 很短：列出旁边 `reference/` 中的参考文件，并说明各在何时阅读，例如启动子会话前读 `orchestrating.md`，向编排器报告前读 `reporting.md`，交接或合并前读 `worktrees-prs.md`。智能体只读任务需要的那些。
 - 一个**钩子**，在智能体开始会话时运行。它告诉智能体自己位于哪个 Kero 会话和窗格，省得它花时间去查；如果会话还没有名字，就让智能体按任务给它命名，例如 `fix-login-redirect`，不用你动手。它还会把智能体自己的会话告诉 Kero，这样 kerod 重启后（比如电脑重启之后），智能体就能[接上之前的对话](./sessions.md#kerod)。智能体每结束一个回合，同一个钩子也会运行，把回合的结束和最后的回复告诉 Kero，这样[编排器](./orchestrators.md)会在子会话的回合结束时得知，而不是等它的屏幕看起来空闲时。此时钩子不输出任何内容，并在后台运行，不会拖慢智能体。
 
 对于你已安装的智能体，钩子会放在各自查找钩子的位置：
@@ -30,12 +30,13 @@ kero skill setup
 | OMP            | 扩展 `~/.omp/agent/extensions/kero.ts`                                                           |
 | PiG            | 扩展 `~/.pig/agent/extensions/kero.ts`                                                           |
 | OpenCode       | 插件 `~/.config/opencode/plugins/kero`                                                           |
+| Antigravity CLI | `~/.gemini/config/hooks.json` 中名为 `kero` 的钩子：`SessionStart`、`PreInvocation`、`Stop`，以及 `run_command` 的 `PreToolUse`、`PostToolUse` |
 
 Claude Code 的插件位于 Kero 自己的文件夹中，是名为 `kero` 的插件市场；安装时会通过 Claude Code 的 `claude plugin` 命令添加并安装。Claude Code 每次会话启动时都会从那里读取，因此会随 Kero 更新。
 
 如果 `CLAUDE_CONFIG_DIR`、`CODEBUDDY_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`PI_CONFIG_DIR`、`PIG_CODING_AGENT_DIR`、`PIG_HOME` 或 `XDG_CONFIG_HOME` 改变了智能体文件的位置，Kero 会跟着走，并且不会改动各设置文件里的其他内容。
 
-传入 `--agent` 并指定 `claude`、`codebuddy`、`codex`、`pi`、`omp`、`pig` 或 `opencode`，可以只为一个智能体安装。只需安装一次：技能的每个文件都是指向 Kero 自己那份副本的链接（在未开启开发者模式的 Windows 上是副本），会随 Kero 更新而更新，新版技能增加的文件会被加上，删去的文件会被移除，而你放在技能文件夹里的自己的文件保持不动；Pi、OMP、PiG 和 OpenCode 的插件，Kero 也会保持为最新。`kero skill status` 会告诉你各部分是否为最新。旧版 Kero 安装的 Claude Code 或 Codex 钩子会显示为“outdated”，因为还没有回合结束或[构建](#builds-and-tests)的钩子：再运行一次 `kero skill setup`，或在 **设置 › 智能体** 中点 **更新** 即可添加。
+传入 `--agent` 并指定 `claude`、`codebuddy`、`codex`、`pi`、`omp`、`pig`、`opencode` 或 `agy`，可以只为一个智能体安装。只需安装一次：技能的每个文件都是指向 Kero 自己那份副本的链接（在未开启开发者模式的 Windows 上是副本），会随 Kero 更新而更新，新版技能增加的文件会被加上，删去的文件会被移除，而你放在技能文件夹里的自己的文件保持不动；Pi、OMP、PiG 和 OpenCode 的插件，Kero 也会保持为最新。`kero skill status` 会告诉你各部分是否为最新。旧版 Kero 安装的 Claude Code 或 Codex 钩子会显示为“outdated”，因为还没有回合结束或[构建](#builds-and-tests)的钩子：再运行一次 `kero skill setup`，或在 **设置 › 智能体** 中点 **更新** 即可添加。
 
 ```sh
 kero skill status    # 已安装什么，是否为最新
@@ -51,6 +52,8 @@ kero skill remove    # 卸载技能和钩子，保留你自己的文件
 
 OpenCode 在后台服务而非窗格中运行智能体的命令，所以这些命令拿不到 `KERO_SESSION` 和 `KERO_PANE`。Kero 会改为把窗格告诉智能体，由它显式指定为目标。出于同样的原因，OpenCode 智能体执行的 `kero report` 无法到达它的窗格。
 
+Antigravity CLI 在对话的第一条提示词时才运行钩子，而不是在启动时：在那之前，Kero 不知道窗格中是哪个对话。它会等待钩子结束，因此回合的开始和结束会稍有停顿。
+
 在 Kero 之外，钩子什么也不做。
 
 <a id="how-agents-get-keros-messages"></a>
@@ -65,8 +68,9 @@ Kero 会向智能体发送消息：通过[编排器](./orchestrators.md)转达�
 | Codex       | `codex queue`，由 Codex 作为独立回合运行。你结束一个回合后，Codex 会保留它，直到你下次输入提示词。 |
 | OpenCode    | OpenCode 的后台服务会在回合结束后，将消息作为排队的提示词发送。            |
 | Pi、OMP     | Kero 的扩展会将消息作为独立提示词发送，或作为当前回合的后续内容。           |
+| Antigravity CLI | 回合结束时由 Kero 的 `Stop` 钩子交给它，它会接着处理这条消息。如果它已经回到提示符，则没有接收方式，消息会输入到提示符中。 |
 
-你自己发送的内容（页面的回答、**发送到会话…** 和评审的 **发送给智能体**）不会以事件的形式送达 Claude Code：Claude 不会把事件当作你说的话，也就不会按你的回答行事。这些内容会改为输入到 Claude 的提示词中，作为你的输入。
+你自己发送的内容（页面的回答、**发送到会话…** 和评审的 **发送给智能体**）不会以事件的形式送达 Claude Code：Claude 不会把事件当作你说的话，也就不会按你的回答行事。这些内容会改为输入到 Claude 的提示词中，作为你的输入。Antigravity CLI 也是如此，因为钩子交给它的消息同样不算你说的话。
 
 只要 Claude Code 的回合结束，它就回到提示符，即使它放到后台的子智能体或 shell 命令仍在运行：这时你可以输入，Kero 也可以。由于智能体仍在工作，并会在自己的下一个回合中处理这些结果，它在侧边栏和 `kero wait` 中的状态仍是 **working**。Kero 通过 Claude Code 的 `Stop` 钩子得知回合何时结束，并通过 `UserPromptSubmit` 钩子或发送提示词的 Enter 得知下一个回合何时开始。如果钩子来自还没有 `Stop` 钩子的旧版 Kero，在你重新运行 `kero skill setup` 之前，消息会等到后台工作完成。
 
@@ -135,7 +139,7 @@ kero report done "Deployed to staging"
 
 多个智能体同时构建或运行测试，无论会话有多少，都会拖慢整台机器。因此 Kero 让所有会话加起来同时只运行 `heavy-slots` 个构建和测试（默认 2 个，**设置 › 智能体 › 构建与测试**）：
 
-- **Claude Code 和 Codex** 无需额外操作：Kero 的 `PreToolUse` 钩子会让构建或测试的 shell 命令（如 `go test`、`npm run build`、`cargo check`、`pytest`、`make`）在开始前等到有空闲槽位，`PostToolUse` 钩子在结束时归还槽位。等待发生在命令之前，所以既不计入智能体的命令超时，也不计入测试自身的超时。等待期间，侧边栏中会话的行会显示*等待构建槽位*及排队位置，智能体也会被告知等了多久。
+- **Claude Code、Codex 和 Antigravity CLI** 无需额外操作：Kero 的 `PreToolUse` 钩子会让构建或测试的 shell 命令（如 `go test`、`npm run build`、`cargo check`、`pytest`、`make`）在开始前等到有空闲槽位，`PostToolUse` 钩子在结束时归还槽位。等待发生在命令之前，所以既不计入智能体的命令超时，也不计入测试自身的超时。等待期间，侧边栏中会话的行会显示*等待构建槽位*及排队位置，智能体也会被告知等了多久。
 - **其他智能体和脚本**包装命令：`kero lock heavy -- go test ./...`。它在命令运行期间占用一个槽位，无论命令如何结束都会归还；其中嵌套的 `kero lock heavy` 会立即运行。
 
 不会无限等待，也不会因槽位而失败：命令最多等待 9 分钟（或 `kero lock heavy --timeout`），之后照常运行。命令结束、智能体的回合结束、窗格关闭时槽位都会归还，被放到后台的构建则在 30 分钟后归还。开发服务器和监视器（`npm run dev`、`--watch`、`go run`）不计入。用 `heavy-command` 添加你自己的命令，或加 `!` 排除。`heavy-slots = 0` 关闭此功能。

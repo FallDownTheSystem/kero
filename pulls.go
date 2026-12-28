@@ -13,6 +13,7 @@ import (
 	"kero/internal/client"
 	"kero/internal/commitmsg"
 	"kero/internal/github"
+	"kero/internal/orchestrator"
 	"kero/internal/proto"
 	"kero/internal/settings"
 
@@ -857,12 +858,10 @@ func (a *App) paneByID(id string) *proto.Pane {
 	return nil
 }
 
-// promptPlaceholder in a review's command is where its prompt goes.
-const promptPlaceholder = "{prompt}"
-
 // reviewArgs is the command that starts a review's agent, its prompt an
-// argument of its own: in place of {prompt}, else last, as Claude Code,
-// Codex and the commands that wrap them take a first prompt. An argument
+// argument of its own: in place of {prompt}, else as the agent takes a
+// first prompt (orchestrator.AgentArgs), which commands that wrap Claude
+// Code and Codex take last. An argument
 // starts the agent on the prompt as it starts, where one typed into it
 // waits on it to be ready, and may be lost. The prompt never goes through
 // the command's split, as its quotes and newlines are its own. The pull
@@ -872,19 +871,11 @@ func reviewArgs(command, prompt string, pr proto.PullRequest, ticket string) []s
 	if len(words) == 0 {
 		words = []string{defaultReviewCommand}
 	}
-	args := make([]string, 0, len(words)+1)
-	placed := false
-	for _, w := range words {
-		w = fillReview(w, pr, ticket)
-		if strings.Contains(w, promptPlaceholder) {
-			w, placed = strings.ReplaceAll(w, promptPlaceholder, prompt), true
-		}
-		args = append(args, w)
+	args := make([]string, len(words))
+	for i, w := range words {
+		args[i] = fillReview(w, pr, ticket)
 	}
-	if !placed {
-		args = append(args, prompt)
-	}
-	return args
+	return orchestrator.AgentArgs(args, prompt)
 }
 
 // sendPrompt pastes a prompt in an agent's pane, then Enter, as Send to

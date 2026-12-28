@@ -133,9 +133,9 @@ func (p *pane) agentReady() bool {
 		return true
 	case proto.Working:
 		// Its turn ended, while what it declared still works: Claude
-		// Code's background tasks, which keep its own record working
-		// too, and which the agent takes input beside. A block would make
-		// it Waiting instead.
+		// Code's and agy's background tasks, which keep its own record
+		// working too, and which the agent takes input beside. A block
+		// would make it Waiting instead.
 		return p.free && p.backgroundWorks()
 	case proto.Waiting:
 		if p.declared() {
@@ -146,15 +146,15 @@ func (p *pane) agentReady() bool {
 	return false
 }
 
-// backgroundWorks tells that only Claude Code declares the pane works,
-// which it does while its background tasks run, its prompt free after its
-// turn; not a status the agent set itself with kero report, which no
-// turn's end makes stale. p.mu is held.
+// backgroundWorks tells that only Claude Code, or agy, declares the pane
+// works, which either does while its background tasks run, its prompt free
+// after its turn; not a status the agent set itself with kero report,
+// which no turn's end makes stale. p.mu is held.
 func (p *pane) backgroundWorks() bool {
 	works := false
 	for _, r := range p.info.Records {
 		if r.State == "working" {
-			if r.App != "claude-code" {
+			if r.App != "claude-code" && r.App != "antigravity" {
 				return false
 			}
 			works = true
@@ -538,6 +538,56 @@ func (d *Daemon) flushOutbox(now time.Time) {
 			go pn.submitAs(now, false)
 		}
 		d.delivered(pn, id, msgs, now, how)
+	}
+}
+
+// takeMail takes the messages that wait for pane pn's agent, for its hook
+// at a turn's end to have it go on with, as one; "" for none. Any of the
+// user's own words among them keeps all of them waiting for its prompt, in
+// their order: what a hook gives an agent is no word of the user's. An
+// agent that said it waits on a permission or a login gets none, as at
+// its prompt. settle, called once, tells whether the hook gave them to the
+// agent: one that ended before, as past its timeout, leaves them waiting.
+func (d *Daemon) takeMail(pn *pane, now time.Time) (text string, settle func(given bool)) {
+	mb := &d.mail
+	mb.flush.Lock()
+	defer mb.flush.Unlock()
+	pn.mu.Lock()
+	id, held := pn.info.ID, pn.closed || pn.heldBlock()
+	pn.mu.Unlock()
+	if held {
+		return "", nil
+	}
+	mb.mu.Lock()
+	mb.initLocked()
+	msgs := mb.out[id]
+	if len(msgs) == 0 || mb.pending[id] || slices.ContainsFunc(msgs, func(m outMsg) bool { return m.user }) {
+		mb.mu.Unlock()
+		return "", nil
+	}
+	delete(mb.out, id)
+	delete(mb.noAgent, id)
+	mb.pending[id] = true
+	mb.mu.Unlock()
+	pn.mu.Lock()
+	pn.turnStarted(now)
+	pn.mu.Unlock()
+	texts := make([]string, len(msgs))
+	for i, m := range msgs {
+		texts[i] = m.text
+	}
+	return strings.Join(texts, "\n\n"), func(given bool) {
+		mb.mu.Lock()
+		delete(mb.pending, id)
+		if !given {
+			mb.out[id] = append(slices.Clone(msgs), mb.out[id]...)
+		}
+		mb.mu.Unlock()
+		if given {
+			d.delivered(pn, id, msgs, now, "through its hook, at its turn's end")
+			return
+		}
+		d.log.Printf("%s for %s: its hook ended before it gave them, to wait again", msgIDs(msgs), id)
 	}
 }
 

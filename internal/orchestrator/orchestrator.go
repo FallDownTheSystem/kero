@@ -82,8 +82,8 @@ func Prompt(template, goal, agent string) string {
 const Placeholder = "{prompt}"
 
 // AgentArgs is an agent's command that starts it on a first prompt: in
-// place of Placeholder, else after the command, as OpenCode's --prompt
-// for it. An empty task leaves the command as it is.
+// place of Placeholder, else after the command, as the option that takes
+// it for OpenCode and agy. An empty task leaves the command as it is.
 func AgentArgs(command []string, task string) []string {
 	task = strings.TrimSpace(task)
 	if task == "" || len(command) == 0 {
@@ -96,12 +96,14 @@ func AgentArgs(command []string, task string) []string {
 			out[i], placed = strings.ReplaceAll(word, Placeholder, task), true
 		}
 	}
-	switch {
-	case placed:
-	case strings.TrimSuffix(filepath.Base(strings.ReplaceAll(out[0], `\`, "/")), ".exe") == "opencode":
-		out = append(out, "--prompt", task)
-	default:
-		out = append(out, task)
+	if placed {
+		return out
 	}
-	return out
+	switch strings.TrimSuffix(filepath.Base(strings.ReplaceAll(out[0], `\`, "/")), ".exe") {
+	case "opencode":
+		return append(out, "--prompt", task)
+	case "agy":
+		return append(out, "--prompt-interactive", task)
+	}
+	return append(out, task)
 }

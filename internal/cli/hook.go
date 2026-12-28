@@ -37,6 +37,9 @@ func hookCmd(args []string) error {
 		return contextCmd(args[1], args[2], len(args) > 3 && args[3] == "wait")
 	}
 	pane := os.Getenv("KERO_PANE")
+	if agent == "agy" {
+		return agyEvent(os.Stdin, os.Stdout, pane, started)
+	}
 	var in hookInput
 	json.NewDecoder(io.LimitReader(os.Stdin, 16<<20)).Decode(&in)
 	// A tool call's start and end hold and free a slot for a build
@@ -585,16 +588,21 @@ func (h agentHook) edit(add bool) error {
 	} else {
 		settings = settings.del("hooks")
 	}
-	out := settings.marshal()
+	return writeSettings(h.file, settings, b)
+}
+
+// writeSettings writes an agent's settings file, which held old, unless it
+// holds settings already.
+func writeSettings(file string, settings object, old []byte) error {
 	var pretty bytes.Buffer
-	if err := json.Indent(&pretty, out, "", "  "); err != nil {
+	if err := json.Indent(&pretty, settings.marshal(), "", "  "); err != nil {
 		return err
 	}
 	pretty.WriteByte('\n')
-	if bytes.Equal(pretty.Bytes(), b) {
+	if bytes.Equal(pretty.Bytes(), old) {
 		return nil
 	}
-	return writeFileAtomic(h.file, pretty.Bytes())
+	return writeFileAtomic(file, pretty.Bytes())
 }
 
 // agentPlugin is a plugin kero installs for an agent: files of its own,
@@ -704,8 +712,8 @@ func (p agentPlugin) remove() error {
 }
 
 // agentHooks returns what kero installs to hook agents into Kero: for
-// Claude Code and CodeBuddy Code, and for Codex, Pi, OMP, PiG and
-// OpenCode when they are installed (or named).
+// Claude Code and CodeBuddy Code, and for Codex, Pi, OMP, PiG, OpenCode
+// and agy when they are installed (or named).
 func agentHooks(agent string) []integration {
 	home := proto.Home()
 	dirOf := func(env string, def ...string) string {
@@ -769,6 +777,10 @@ func agentHooks(agent string) []integration {
 			a.agent != "claude" && (agent == "" || agent == "agents") && installed(a.dir):
 			out = append(out, a.it)
 		}
+	}
+	// agy reads a skills folder of its own, not the one of "agents".
+	if gemini := filepath.Join(home, ".gemini"); agent == "agy" || agent == "" && agyInstalled(gemini) {
+		out = append(out, agyHook{filepath.Join(gemini, "config", "hooks.json")})
 	}
 	return out
 }

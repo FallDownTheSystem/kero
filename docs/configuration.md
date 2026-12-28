@@ -168,6 +168,7 @@ terminal, such as Powerlevel10k's, would leave a copy behind at each width.
 | `resume-command-codex` |  | The same for Codex; empty for `codex resume {session}` |
 | `resume-command-pi` |  | The same for Pi; empty for `pi --session {session}` |
 | `resume-command-opencode` |  | The same for OpenCode; empty for `opencode --session {session}` |
+| `resume-command-agy` |  | The same for Antigravity CLI; empty for `agy --conversation {session}` |
 
 ## Hosts
 
