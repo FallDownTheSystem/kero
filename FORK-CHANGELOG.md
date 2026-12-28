@@ -5,6 +5,43 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.17
+
+Pull requests in the Review tab:
+
+- A row shows when its pull request was created and last updated, how
+  many people reviewed it, and, in a chip of its own, how your own review
+  stands, in amber once commits came after it
+- The agents that review a pull request, and the worktrees reviews left,
+  show under its row, by name, with their status and what they say, in
+  place of the **Review Agents** list. Reviews of pull requests that the
+  list lacks are under **Not in this list**
+- A review with comments ready says so on its row, with how many. A click
+  opens the first comment, wherever it is, also one on a file or line the
+  diff hasn't. **Reviews ready**, above the list, goes from one ready
+  review to the next
+- A project's additional directories have all of this too
+
+Starting a review:
+
+- **Review** on a pull request opens its session and terminal at once.
+  The terminal, the sidebar, the pull request's row and the worktree's
+  card show the fetch and the checkout as they go, and the agent starts in
+  that terminal by itself once the files are there. Before, nothing showed
+  until all of it was done
+- The pull request is fetched as the review's dialog opens, and large
+  repositories check out with several workers, so the agent starts
+  somewhat sooner too. A checkout may take up to 30 minutes, where one
+  over a minute failed
+- A review that can't start says why in its terminal and on its row, and
+  **Restart**, or **Try Again** in the row's menu, tries again, also after
+  Kero restarted. **Cancel** on the card, or closing the session, stops it
+  and removes the worktree and branch it made
+- `kerod.log` tells how long each part of a review's start took
+
+Creation dates, review counts and the faster start need Kero's background
+service restarted after the update, which ends the programs in your panes.
+
 ## 2.1.36-fork.16
 
 Fixes to the moves of a session between checkouts that 2.1.36-fork.15
