@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"kero/internal/testenv"
 )
 
 func testHook(t *testing.T, settings string) agentHook {
@@ -272,5 +274,5 @@ func TestMain(m *testing.M) {
 		fmt.Println("hook ran:", strings.Join(os.Args[1:], " "))
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	testenv.Main(m)
 }

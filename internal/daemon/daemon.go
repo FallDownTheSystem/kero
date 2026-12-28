@@ -964,7 +964,11 @@ func (d *Daemon) clientList() []proto.ClientInfo {
 }
 
 func (d *Daemon) serveAttach(conn net.Conn, r *bufio.Reader, hello proto.Hello, welcome proto.Welcome) {
-	s := d.findPane(hello.Session)
+	// By its whole id: only a user's own words name a pane by a prefix or
+	// its session.
+	d.mu.Lock()
+	s := d.findPaneLocked(hello.Session)
+	d.mu.Unlock()
 	if s == nil {
 		welcome.Error = "no session " + hello.Session
 		json.NewEncoder(conn).Encode(welcome)
