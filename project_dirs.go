@@ -2,7 +2,6 @@ package main
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -74,87 +73,6 @@ func (a *App) addProjectDir(h *host, id string) {
 // removeProjectDir takes an additional directory out of a project.
 func (a *App) removeProjectDir(h *host, id, dir string) {
 	a.callOn(h, "project.removeDir", proto.ProjectParams{ID: id, Dir: dir}, nil)
-}
-
-// pullsItem is a line of the Review list once the project has additional
-// directories: a section's header, a pull request, or a note of why a
-// list has none.
-type pullsItem struct {
-	dir  string // the additional directory, "" for the pane's list
-	l    *pullsList
-	pr   *proto.PullRequest
-	head bool
-	note string
-	busy bool
-}
-
-// pullsSections is the Review list of a project with additional
-// directories, in one scroll: the pane's repository's pull requests,
-// under the toolbar that names it, then a section of each directory's,
-// in the order added. A directory of a repository listed already shows
-// no section.
-func (a *App) pullsSections(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, dirs []string) {
-	ps := &a.side.pulls
-	h := a.hostOf(pane.ID)
-	var items []pullsItem
-	add := func(dir string, l *pullsList) {
-		switch {
-		case l.res == nil && l.err != "":
-			items = append(items, pullsItem{dir: dir, l: l, note: l.err})
-		case l.res == nil:
-			items = append(items, pullsItem{dir: dir, l: l, busy: true})
-		case l.res.Error != "":
-			items = append(items, pullsItem{dir: dir, l: l, note: l.res.Error})
-		case len(l.res.PRs) == 0:
-			items = append(items, pullsItem{dir: dir, l: l, note: locales.PrsNone()})
-		default:
-			if l.err != "" {
-				items = append(items, pullsItem{dir: dir, l: l, note: l.err})
-			}
-			for i := range l.res.PRs {
-				items = append(items, pullsItem{dir: dir, l: l, pr: &l.res.PRs[i]})
-			}
-		}
-	}
-	add("", &ps.pullsList)
-	shown := map[string]bool{}
-	if slug := pullsSlug(ps.res); slug != "" {
-		shown[strings.ToLower(slug)] = true
-	}
-	for _, dir := range dirs {
-		l := ps.section(h, dir)
-		slug := strings.ToLower(pullsSlug(l.res))
-		if slug != "" && shown[slug] {
-			continue
-		}
-		shown[slug] = slug != ""
-		items = append(items, pullsItem{dir: dir, l: l, head: true})
-		add(dir, l)
-	}
-	ls := &ps.list
-	ls.Key = func(i int) any {
-		it := items[i]
-		switch {
-		case it.head:
-			return "head\x00" + it.dir
-		case it.pr != nil:
-			return it.dir + "\x00" + strconv.Itoa(it.pr.Number)
-		}
-		return "note\x00" + it.dir
-	}
-	ui.List(c.Key("prs"), ls, len(items), func(i int) {
-		it := items[i]
-		switch {
-		case it.head:
-			a.sectionHeader(c, pal, s, h, it.dir, it.l)
-		case it.pr != nil:
-			a.pullRow(c, pal, s, pane, it.dir, it.l.res, *it.pr)
-		case it.busy:
-			ui.Row(c).Padding(6, 12, 6, 12).Children(func() { ui.Spinner(c).Size(12, 12) })
-		default:
-			ui.Text(c, it.note).FontSize(12).TextColor(pal.textFaint).LineHeight(1.35).Padding(4, 12, 8, 12).Selectable()
-		}
-	}).Grow(1).MinHeight(0).Padding(0, 6, 16, 6)
 }
 
 // sectionHeader is an additional directory's section's header: its

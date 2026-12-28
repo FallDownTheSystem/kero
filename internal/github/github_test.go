@@ -2,6 +2,7 @@ package github
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -79,5 +80,34 @@ func TestCompareURL(t *testing.T) {
 	n.HeadOwner = "egoist"
 	if h := n.head(r); h != "fix/a b" {
 		t.Errorf("head = %q", h)
+	}
+}
+
+// How each reviewer's review stands: their last that decided, over what
+// they commented after; never the author's own replies, nor a review not
+// submitted yet.
+func TestReviewers(t *testing.T) {
+	review := func(login, state, commit string) ghReview {
+		var r ghReview
+		r.Author.Login, r.State, r.Commit.OID = login, state, commit
+		return r
+	}
+	got := reviewers("ann", "h2", []ghReview{
+		review("bob", "COMMENTED", "h1"),
+		review("ann", "COMMENTED", "h2"),
+		review("cho", "CHANGES_REQUESTED", "h1"),
+		review("bob", "APPROVED", "h1"),
+		review("cho", "APPROVED", "h2"),
+		review("bob", "COMMENTED", "h2"), // the approval stands, of h1
+		review("dee", "PENDING", "h2"),
+		review("eve", "COMMENTED", "h1"),
+		review("eve", "COMMENTED", "h2"),
+		review("fay", "APPROVED", "h2"),
+		review("fay", "DISMISSED", "h2"),
+		review("gus", "APPROVED", ""),
+	})
+	want := []Reviewer{{"bob", "APPROVED", true}, {"cho", "APPROVED", false}, {"eve", "COMMENTED", false}, {"fay", "DISMISSED", false}, {"gus", "APPROVED", false}}
+	if !slices.Equal(got, want) {
+		t.Errorf("reviewers %+v, want %+v", got, want)
 	}
 }

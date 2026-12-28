@@ -119,8 +119,8 @@ func TestPullsKeepList(t *testing.T) {
 // A pull request's Review, from its menu, fetches its branch as its dialog
 // opens, and launches the repository's review agent in a session of a new
 // worktree of it, marked as the pull request's review, with the
-// repository's prompt, filled in, as its argument; the Review view lists
-// the session, and goes to it.
+// repository's prompt, filled in, as its argument; the pull request's row
+// shows the session, and goes to it.
 func TestPullsReview(t *testing.T) {
 	a := testApp(t)
 	gitDemo(a)
@@ -233,12 +233,11 @@ func TestPullsReview(t *testing.T) {
 		Comments: []proto.PRDraftComment{{ID: 1, Path: "a.go", Line: 1, Body: "x", By: "agent"}, {ID: 2, Path: "a.go", Line: 2, Body: "y", By: "agent"}}}}
 	mu.Unlock()
 	a.event(a.local(), a.local().cl, proto.Message{Event: "review", Review: &proto.PRReviewRef{Slug: "Me/Demo", Number: 7}})
-	frameUntil(t, tt, "the draft's pill", func() bool { _, ok := tt.Find("Reviewing"); return ok })
+	frameUntil(t, tt, "the draft's comments", func() bool { _, ok := tt.Find("Reviewing"); return ok })
 	shot(t, tt, "pulls-reviewing")
 
-	// The review session shows above the list, and on the pull request's
-	// row, which goes to it.
-	for _, want := range []string{"Review Agents", "Agent", "review/pr-7"} {
+	// The review session shows under its pull request, over the comments.
+	for _, want := range []string{"Agent", "review/pr-7", "2"} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q; texts %q", want, tt.Texts())
 		}
@@ -262,17 +261,17 @@ func TestPullsReview(t *testing.T) {
 	mu.Unlock()
 	a.event(a.local(), a.local().cl, proto.Message{Event: "review", Review: &proto.PRReviewRef{Slug: "me/demo", Number: 7}})
 	frameUntil(t, tt, "Review back", func() bool { _, ok := tt.Find("Review Ready"); return !ok })
-	if err := tt.Click("Agent"); err != nil {
+	if err := tt.Click("codex"); err != nil {
 		t.Fatalf("%v; texts %q", err, tt.Texts())
 	}
 	tt.Frame()
 	if a.selected != "s2" {
-		t.Errorf("Agent went to %q", a.selected)
+		t.Errorf("the agent's line went to %q", a.selected)
 	}
 	// Its session gone, Review is back on the row.
 	a.st.Sessions = slices.DeleteFunc(a.st.Sessions, func(s proto.Session) bool { return s.ID == "s2" })
 	a.selectSession("s1")
-	frameUntil(t, tt, "Review back", func() bool { _, ok := tt.Find("Agent"); return !ok })
+	frameUntil(t, tt, "Review back", func() bool { _, ok := tt.Find("codex"); return !ok })
 	if _, ok := tt.Find("Review"); !ok {
 		t.Errorf("no Review; texts %q", tt.Texts())
 	}

@@ -73,8 +73,13 @@ func pickRemote(ctx context.Context, r git.Repo, byName map[string]github.Repo, 
 }
 
 func prOf(p github.PR) proto.PullRequest {
+	var rs []proto.PRReviewer
+	for _, r := range p.Reviewers {
+		rs = append(rs, proto.PRReviewer{Login: r.Login, State: r.State, Outdated: r.Outdated})
+	}
 	return proto.PullRequest{Number: p.Number, Title: p.Title, Body: p.Body, URL: p.URL, Author: p.Author, Head: p.Head, HeadOwner: p.HeadOwner,
-		CrossRepo: p.CrossRepo, Base: p.Base, Draft: p.Draft, Checks: p.Checks, Review: p.Review, Updated: p.Updated.Unix()}
+		CrossRepo: p.CrossRepo, Base: p.Base, Draft: p.Draft, Checks: p.Checks, Review: p.Review, Created: p.Created.Unix(), Updated: p.Updated.Unix(),
+		Reviewers: rs}
 }
 
 // prRepo returns the repository a pr.* call names: the one holding dir,
@@ -112,7 +117,7 @@ func (d *Daemon) prList(p proto.PRListParams) (proto.PRList, error) {
 		return res, nil
 	}
 	if p.Viewer {
-		res.Viewer, _ = github.Viewer(ctx, r.Root, byName[remote])
+		res.Viewer = d.prw.viewer(ctx, r.Root, byName[remote])
 	}
 	for _, pr := range prs {
 		res.PRs = append(res.PRs, prOf(pr))
@@ -388,7 +393,7 @@ func (d *Daemon) prView(p proto.PRViewParams) (proto.PRView, error) {
 		return proto.PRView{}, err
 	}
 	res := proto.PRView{PullRequest: prOf(dt.PR), State: dt.State, HeadOID: dt.HeadOID, Additions: dt.Additions, Deletions: dt.Deletions,
-		ChangedFiles: dt.ChangedFiles, Labels: dt.Labels, Created: dt.Created.Unix(), Requested: dt.Requested, Files: []proto.GitFile{}}
+		ChangedFiles: dt.ChangedFiles, Labels: dt.Labels, Requested: dt.Requested, Files: []proto.GitFile{}}
 	for _, g := range repos {
 		if g.Remote == remote {
 			res.Repo = g

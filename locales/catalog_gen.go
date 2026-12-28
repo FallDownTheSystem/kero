@@ -1890,6 +1890,16 @@ func (msgs Messages) AgoWeeks(n int) string {
 	return Catalog.Format(msgs.locale, "agoWeeks", map[string]any{"n": n})
 }
 
+// AgoPast says "{time} ago"
+// in the language the app shows.
+func AgoPast(time_ string) string { return In(i18n.Locale()).AgoPast(time_) }
+
+// AgoPast says "{time} ago"
+// in the language of msgs.
+func (msgs Messages) AgoPast(time_ string) string {
+	return Catalog.Format(msgs.locale, "agoPast", map[string]any{"time": time_})
+}
+
 // PaneSplitLeft says "Split Left"
 // in the language the app shows.
 func PaneSplitLeft() string { return In(i18n.Locale()).PaneSplitLeft() }
@@ -12118,6 +12128,86 @@ func (msgs Messages) PrsChangesRequested() string {
 	return Catalog.Format(msgs.locale, "prsChangesRequested", nil)
 }
 
+// PrsCreatedAt says "Created {time}"
+// in the language the app shows.
+func PrsCreatedAt(time_ string) string { return In(i18n.Locale()).PrsCreatedAt(time_) }
+
+// PrsCreatedAt says "Created {time}"
+// in the language of msgs.
+func (msgs Messages) PrsCreatedAt(time_ string) string {
+	return Catalog.Format(msgs.locale, "prsCreatedAt", map[string]any{"time": time_})
+}
+
+// PrsUpdatedAt says "Updated {time}"
+// in the language the app shows.
+func PrsUpdatedAt(time_ string) string { return In(i18n.Locale()).PrsUpdatedAt(time_) }
+
+// PrsUpdatedAt says "Updated {time}"
+// in the language of msgs.
+func (msgs Messages) PrsUpdatedAt(time_ string) string {
+	return Catalog.Format(msgs.locale, "prsUpdatedAt", map[string]any{"time": time_})
+}
+
+// PrsReviewCount says "{count, plural, one {# review} other {# reviews}}"
+// in the language the app shows.
+func PrsReviewCount(count int) string { return In(i18n.Locale()).PrsReviewCount(count) }
+
+// PrsReviewCount says "{count, plural, one {# review} other {# reviews}}"
+// in the language of msgs.
+func (msgs Messages) PrsReviewCount(count int) string {
+	return Catalog.Format(msgs.locale, "prsReviewCount", map[string]any{"count": count})
+}
+
+// PrsYou says "You"
+// in the language the app shows.
+func PrsYou() string { return In(i18n.Locale()).PrsYou() }
+
+// PrsYou says "You"
+// in the language of msgs.
+func (msgs Messages) PrsYou() string {
+	return Catalog.Format(msgs.locale, "prsYou", nil)
+}
+
+// PrsYouApproved says "You approved."
+// in the language the app shows.
+func PrsYouApproved() string { return In(i18n.Locale()).PrsYouApproved() }
+
+// PrsYouApproved says "You approved."
+// in the language of msgs.
+func (msgs Messages) PrsYouApproved() string {
+	return Catalog.Format(msgs.locale, "prsYouApproved", nil)
+}
+
+// PrsYouRequested says "You requested changes."
+// in the language the app shows.
+func PrsYouRequested() string { return In(i18n.Locale()).PrsYouRequested() }
+
+// PrsYouRequested says "You requested changes."
+// in the language of msgs.
+func (msgs Messages) PrsYouRequested() string {
+	return Catalog.Format(msgs.locale, "prsYouRequested", nil)
+}
+
+// PrsYouCommented says "You commented."
+// in the language the app shows.
+func PrsYouCommented() string { return In(i18n.Locale()).PrsYouCommented() }
+
+// PrsYouCommented says "You commented."
+// in the language of msgs.
+func (msgs Messages) PrsYouCommented() string {
+	return Catalog.Format(msgs.locale, "prsYouCommented", nil)
+}
+
+// PrsYouOutdated says "New commits since."
+// in the language the app shows.
+func PrsYouOutdated() string { return In(i18n.Locale()).PrsYouOutdated() }
+
+// PrsYouOutdated says "New commits since."
+// in the language of msgs.
+func (msgs Messages) PrsYouOutdated() string {
+	return Catalog.Format(msgs.locale, "prsYouOutdated", nil)
+}
+
 // PrsReview says "Review"
 // in the language the app shows.
 func PrsReview() string { return In(i18n.Locale()).PrsReview() }
@@ -12498,16 +12588,6 @@ func (msgs Messages) PrsUseNew() string {
 	return Catalog.Format(msgs.locale, "prsUseNew", nil)
 }
 
-// PrsAgents says "Review Agents"
-// in the language the app shows.
-func PrsAgents() string { return In(i18n.Locale()).PrsAgents() }
-
-// PrsAgents says "Review Agents"
-// in the language of msgs.
-func (msgs Messages) PrsAgents() string {
-	return Catalog.Format(msgs.locale, "prsAgents", nil)
-}
-
 // PrsAgent says "Agent"
 // in the language the app shows.
 func PrsAgent() string { return In(i18n.Locale()).PrsAgent() }
@@ -12654,14 +12734,54 @@ func (msgs Messages) PrsReviewReady() string {
 	return Catalog.Format(msgs.locale, "prsReviewReady", nil)
 }
 
-// PrsInReview says "In Review"
+// PrsYourDraft says "Your Draft"
 // in the language the app shows.
-func PrsInReview() string { return In(i18n.Locale()).PrsInReview() }
+func PrsYourDraft() string { return In(i18n.Locale()).PrsYourDraft() }
 
-// PrsInReview says "In Review"
+// PrsYourDraft says "Your Draft"
 // in the language of msgs.
-func (msgs Messages) PrsInReview() string {
-	return Catalog.Format(msgs.locale, "prsInReview", nil)
+func (msgs Messages) PrsYourDraft() string {
+	return Catalog.Format(msgs.locale, "prsYourDraft", nil)
+}
+
+// PrsOpenComments says "Open Review Comments"
+// in the language the app shows.
+func PrsOpenComments() string { return In(i18n.Locale()).PrsOpenComments() }
+
+// PrsOpenComments says "Open Review Comments"
+// in the language of msgs.
+func (msgs Messages) PrsOpenComments() string {
+	return Catalog.Format(msgs.locale, "prsOpenComments", nil)
+}
+
+// PrsUnlisted says "Not in this list"
+// in the language the app shows.
+func PrsUnlisted() string { return In(i18n.Locale()).PrsUnlisted() }
+
+// PrsUnlisted says "Not in this list"
+// in the language of msgs.
+func (msgs Messages) PrsUnlisted() string {
+	return Catalog.Format(msgs.locale, "prsUnlisted", nil)
+}
+
+// PrsReviewsReady says "{count, plural, one {# review ready} other {# reviews ready}}"
+// in the language the app shows.
+func PrsReviewsReady(count int) string { return In(i18n.Locale()).PrsReviewsReady(count) }
+
+// PrsReviewsReady says "{count, plural, one {# review ready} other {# reviews ready}}"
+// in the language of msgs.
+func (msgs Messages) PrsReviewsReady(count int) string {
+	return Catalog.Format(msgs.locale, "prsReviewsReady", map[string]any{"count": count})
+}
+
+// PrsOpenNext says "Open Next"
+// in the language the app shows.
+func PrsOpenNext() string { return In(i18n.Locale()).PrsOpenNext() }
+
+// PrsOpenNext says "Open Next"
+// in the language of msgs.
+func (msgs Messages) PrsOpenNext() string {
+	return Catalog.Format(msgs.locale, "prsOpenNext", nil)
 }
 
 // PrsDraftComments says "{count, plural, =0 {no comments yet} one {# comment} other {# comments}}"

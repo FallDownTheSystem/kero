@@ -29,6 +29,7 @@ type prDraftState struct {
 	event       string // a github.Event*
 	posting     bool
 	starting    bool // Start Draft is fetching the pull request
+	asked       bool // kerod answered whether there is a draft
 	err         string
 }
 
@@ -57,6 +58,12 @@ func (a *App) callReview(g *prPage, p proto.PRReviewParams, then func(dr *proto.
 		var dr *proto.PRReviewDraft
 		err := cl.Call("pr.review", p, &dr)
 		a.update(func() {
+			if p.Op == "get" {
+				defer func() {
+					g.review.asked = true
+					a.jumpToDraft(g)
+				}()
+			}
 			if err != nil {
 				g.review.err, g.review.posting = err.Error(), false
 				// What the user did that kerod didn't keep goes.
@@ -161,11 +168,7 @@ func (a *App) startFileComment(g *prPage, path string) {
 	rv := g.rv
 	rv.last++
 	rv.draft, rv.edits = &reviewComment{id: rv.last, path: path, diff: baseRev + "|" + path, file: true, focus: true}, nil
-	ch := &a.side.changes
-	if ch.collapsed == nil {
-		ch.collapsed = map[string]bool{}
-	}
-	ch.collapsed[prFileKey(g.res, path)] = false
+	a.unfoldPRFile(g, path)
 }
 
 // askAboutComment types a question about an agent's comment into the

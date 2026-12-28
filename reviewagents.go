@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -14,10 +13,11 @@ import (
 )
 
 // Review agents: the sessions started to review a repository's pull
-// requests (proto.Session.Review), which the Review view lists above the
-// pull requests, with the worktrees of those that closed and left theirs.
-// A row shows its agent's status and goes to its session; the agent's
-// terminal stays in the session, as the panel showing it would resize it.
+// requests (proto.Session.Review), which the Review view shows under each
+// one's row (pullrow.go), with the worktrees of those that closed and left
+// theirs. A line shows its agent's status and goes to its session; the
+// agent's terminal stays in the session, as the panel showing it would
+// resize it.
 
 // reviewAgent is a review of a pull request: its session, nil once it
 // closed, leaving its worktree at path on branch, with files changed.
@@ -29,9 +29,22 @@ type reviewAgent struct {
 	files   int
 }
 
-// reviewAgents lists a repository's reviews on h: its review sessions,
-// the newest first, then the review worktrees no session works in.
-func (a *App) reviewAgents(h *host, slug string) []reviewAgent {
+// reviewTrees are the worktrees reviews left in a repository, and where to
+// ask for them: a pane, or dir, a project's additional directory.
+type reviewTrees struct {
+	h               *host
+	pane, dir, slug string
+	list            []proto.ReviewWorktree
+}
+
+// worktreesKey names a repository's review worktrees, of a host: by dir
+// too, as two clones of a repository have each their own.
+func worktreesKey(h *host, dir, slug string) string { return draftsKey(h, slug) + "\x00" + dir }
+
+// reviewAgents lists a repository's reviews on h, the pane's, or dir's when
+// set: its review sessions, the newest first, then the review worktrees no
+// session works in.
+func (a *App) reviewAgents(h *host, dir, slug string) []reviewAgent {
 	var out []reviewAgent
 	for i := range a.st.Sessions {
 		s := &a.st.Sessions[i]
@@ -45,9 +58,8 @@ func (a *App) reviewAgents(h *host, slug string) []reviewAgent {
 		out = append(out, ra)
 	}
 	slices.SortStableFunc(out, func(x, y reviewAgent) int { return cmp.Compare(y.session.Created, x.session.Created) })
-	ps := &a.side.pulls
-	if ps.worktreesKey == h.name+"\x00"+strings.ToLower(slug) {
-		for _, wt := range ps.worktrees {
+	if ts := a.side.pulls.worktrees[worktreesKey(h, dir, slug)]; ts != nil {
+		for _, wt := range ts.list {
 			if !a.worktreeInUse(h, wt.Path) {
 				out = append(out, reviewAgent{number: wt.Number, path: wt.Path, branch: wt.Branch, files: wt.Files})
 			}
@@ -58,10 +70,10 @@ func (a *App) reviewAgents(h *host, slug string) []reviewAgent {
 
 // prAgent returns the review of a pull request: its session while one
 // is open, else a worktree a closed one left; false for none.
-func (a *App) prAgent(h *host, slug string, number int) (reviewAgent, bool) {
+func (a *App) prAgent(h *host, dir, slug string, number int) (reviewAgent, bool) {
 	var found reviewAgent
 	ok := false
-	for _, ra := range a.reviewAgents(h, slug) {
+	for _, ra := range a.reviewAgents(h, dir, slug) {
 		if ra.number != number {
 			continue
 		}
@@ -95,204 +107,86 @@ func (a *App) worktreeInUse(h *host, path string) bool {
 }
 
 // fetchReviewWorktrees asks a host for the worktrees reviews left in the
-// repository of a pane, which the Review view lists with its sessions. A
-// kerod older than pr.worktrees has none to show.
-func (a *App) fetchReviewWorktrees(h *host, pane, slug string) {
-	ps := &a.side.pulls
+// repository of a pane, or of dir, which the Review view shows with its
+// sessions. A kerod older than pr.worktrees, or than its Dir, has none to
+// show.
+func (a *App) fetchReviewWorktrees(h *host, pane, dir, slug string) {
 	cl := h.cl
 	if cl == nil || slug == "" {
 		return
 	}
-	key := h.name + "\x00" + strings.ToLower(slug)
-	ps.worktreesPane = pane
 	go func() {
 		var wts []proto.ReviewWorktree
-		err := cl.Call("pr.worktrees", proto.PRWorktreesParams{Pane: pane}, &wts)
+		err := cl.Call("pr.worktrees", proto.PRWorktreesParams{Pane: prPane(pane, dir), Dir: dir}, &wts)
 		a.update(func() {
 			if err != nil {
 				return
 			}
-			ps.worktrees, ps.worktreesKey = wts, key
+			ps := &a.side.pulls
+			if ps.worktrees == nil {
+				ps.worktrees = map[string]*reviewTrees{}
+			}
+			ps.worktrees[worktreesKey(h, dir, slug)] = &reviewTrees{h: h, pane: pane, dir: dir, slug: slug, list: wts}
 		})
 	}()
 }
 
-// refetchReviewWorktrees asks for the review worktrees the view lists
+// refetchReviewWorktrees asks for the review worktrees the view shows
 // anew, as a review session closed with its worktree or without.
 func (a *App) refetchReviewWorktrees() {
-	ps := &a.side.pulls
-	key, pane := ps.worktreesKey, ps.worktreesPane
-	if key == "" || pane == "" {
-		return
+	for _, ts := range a.side.pulls.worktrees {
+		a.fetchReviewWorktrees(ts.h, ts.pane, ts.dir, ts.slug)
 	}
-	h := a.hostOf(pane)
-	if !strings.HasPrefix(key, h.name+"\x00") {
-		return
-	}
-	a.fetchReviewWorktrees(h, pane, strings.TrimPrefix(key, h.name+"\x00"))
 }
 
-// listedPR returns a pull request of the list by its number.
-func listedPR(res *proto.PRList, number int) (proto.PullRequest, bool) {
-	if res != nil {
-		for _, pr := range res.PRs {
-			if pr.Number == number {
-				return pr, true
-			}
-		}
-	}
-	return proto.PullRequest{}, false
-}
-
-// reviewAgentsView lists the repository's reviews, above its pull
-// requests; nothing while it has none.
-func (a *App) reviewAgentsView(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, res *proto.PRList) {
-	slug := pullsSlug(res)
-	if slug == "" {
-		return
-	}
-	agents := a.reviewAgents(a.hostOf(pane.ID), slug)
-	if len(agents) == 0 {
-		return
-	}
-	ui.Column(c.Key("agents")).Shrink(0).Padding(0, 6, 6, 6).Gap(1).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Height(22).Padding(0, 6).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.PrsAgents()).FontSize(11.5).FontWeight(600).TextColor(pal.textFaint).SingleLine()
-			ui.Text(c, strconv.Itoa(len(agents))).FontSize(11.5).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine()
-		})
-		for _, ra := range agents {
-			a.reviewAgentRow(c, pal, s, pane, res, ra)
-		}
-		ui.Box(c).Height(1).Margin(5, 6, 0, 6).Background(pal.text.Alpha(0.08))
-	})
-}
-
-// reviewAgentRow is a review: its status, as the sidebar's, the pull
-// request's number and title, and its agent's message, else where it
-// works. A click goes to its session; a closed one's opens the pull
-// request.
-func (a *App) reviewAgentRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, res *proto.PRList, ra reviewAgent) {
-	key := ra.path
-	if ra.session != nil {
-		key = ra.session.ID
-	}
-	slug := pullsSlug(res)
-	pr, listed := listedPR(res, ra.number)
-	title := pr.Title
-	if !listed {
-		if dr, ok := a.side.pulls.drafts[draftsKey(a.hostOf(pane.ID), slug)][ra.number]; ok && dr.Title != "" {
-			title = dr.Title
-		} else if ra.session != nil {
-			title = ra.session.DisplayName(a.set.SessionName)
-		}
-	}
-	row := ui.Row(c.Key("agent-"+key)).FillWidth().Padding(5, 6, 5, 6).Gap(8).AlignItems(ui.Center).Radius(6).Cursor(ui.CursorPointer)
-	if row.Hovered() {
-		row.Background(pal.rowHover.Alpha(0.6))
-	}
-	menu := func(m *ui.Menu) { a.reviewAgentMenu(m, s, pane, res, ra) }
-	row.ContextMenu(menu)
-	if row.Clicked() {
-		switch {
-		case ra.session != nil:
-			a.selectSession(ra.session.ID)
-		case listed:
-			a.openPRPage(pane, "", res.Remote, slug, pr)
-		}
-	}
-	detail, strong := "", false
-	switch {
-	case ra.session != nil && ra.session.Message != "":
-		detail, strong = strings.Join(strings.Fields(ra.session.Message), " "), true
-	case ra.session != nil && ra.branch != "":
-		detail = ra.branch
-	case ra.session != nil:
-		detail = a.hostOf(ra.session.ID).shortDir(ra.session.WorkDir())
-	default:
-		detail = locales.PrsAgentClosed(ra.branch)
-		if ra.files > 0 {
-			detail += " · " + locales.PrsAgentChanged(ra.files)
-		}
-	}
-	row.Tooltip(detail)
-	row.Children(func() {
-		if ra.session != nil {
-			statusIconP(c, pal, ra.session.Status, ra.session.Unread, ra.session.Progress, 14)
-		} else {
-			ui.Icon(c, folderIcon).Size(13, 13).TextColor(pal.textFaint).Shrink(0)
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "#"+strconv.Itoa(ra.number)).FontSize(12).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Shrink(0)
-				name := ui.Text(c, title).FontSize(12.5).FontWeight(600).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0)
-				if ra.session == nil {
-					name.TextColor(pal.textMuted)
-				}
-				ui.Spacer(c)
-				if ra.session != nil {
-					ui.Text(c, ago(ra.session.Since, c.Now())).FontSize(11.5).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
-				}
-			})
-			fg := pal.textFaint
-			if strong {
-				fg = pal.textMuted
-			}
-			ui.Text(c, detail).FontSize(11.5).TextColor(fg).SingleLine().Ellipsis("…").MinWidth(0)
-		})
-		if row.Hovered() {
-			b := ui.ButtonBase(c.Key("menu")).Size(22, 22).Radius(6).Center().TextColor(pal.textMuted).Shrink(0).
-				Label(locales.PrsAgentOptions()).Tooltip(locales.PrsAgentOptions())
-			if b.Hovered() {
-				b.Background(pal.rowHover)
-			}
-			b.Children(func() { ui.Icon(c, moreIcon).Size(13, 13) })
-			b.Menu(menu)
-		}
-	})
-}
-
-// reviewAgentMenu is a review's menu: its session's, to go to and to
-// close, which asks what goes with its worktree; a closed one's, to
-// review again in its worktree, or remove it.
-func (a *App) reviewAgentMenu(m *ui.Menu, s *proto.Session, pane *proto.Pane, res *proto.PRList, ra reviewAgent) {
-	slug := pullsSlug(res)
-	pr, listed := listedPR(res, ra.number)
+// reviewAgentMenu is a review's menu: its session's, to go to and, of one
+// started for the review, to close, which asks what goes with its
+// worktree; a closed one's, to review again in its worktree, or remove it.
+func (a *App) reviewAgentMenu(m *ui.Menu, s *proto.Session, pane *proto.Pane, it pullsItem, ra reviewAgent) {
+	slug, pr := pullsSlug(it.l.res), *it.pr
 	if ra.session != nil {
 		id := ra.session.ID
 		if m.Item(locales.PrsOpenAgent()).Chosen() {
 			a.selectSession(id)
 		}
 	}
-	if m.Item(locales.PrsOpenPage()).Disabled(!listed).Chosen() {
-		a.openPRPage(pane, "", res.Remote, slug, pr)
+	if m.Item(locales.PrsOpenPage()).Chosen() {
+		a.openPRPage(pane, it.dir, it.l.res.Remote, slug, pr)
 	}
-	if m.Item(locales.PrsOpen()).Disabled(!listed).Chosen() {
+	if m.Item(locales.PrsOpen()).Chosen() {
 		openURL(pr.URL)
+	}
+	if ra.session != nil && ra.session.Review == nil {
+		return
 	}
 	m.Separator()
 	if ra.session != nil {
 		id := ra.session.ID
+		if l := ra.session.Launch; l != nil && l.Phase == proto.SetupFailed && m.Item(locales.CommonTryAgain()).Chosen() {
+			a.restartSession(ra.session.Lead)
+		}
 		if m.Item(locales.ActionCloseSession()).Chosen() {
 			a.defer_(func() { a.closeSession(id, true) })
 		}
 		return
 	}
-	if m.Item(locales.PrsReviewAgain()).Disabled(!listed).Chosen() {
-		a.askReview(s, pane, "", res.Remote, slug, pr, reviewWorktree)
+	if m.Item(locales.PrsReviewAgain()).Disabled(!it.listed).Chosen() {
+		a.askReview(s, pane, it.dir, it.l.res.Remote, slug, pr, reviewWorktree)
 	}
 	if m.Item(locales.PrsRemoveWorktreeItem()).Chosen() {
-		a.askRemoveReviewWorktree(pane.ID, ra)
+		a.askRemoveReviewWorktree(pane.ID, it.dir, ra)
 	}
 }
 
-// askRemoveReviewWorktree removes a closed review's worktree once the
-// user says so, warned of the changed files it would lose.
-func (a *App) askRemoveReviewWorktree(pane string, ra reviewAgent) {
+// askRemoveReviewWorktree removes a closed review's worktree, of the pane's
+// repository or of dir's, once the user says so, warned of the changed
+// files it would lose.
+func (a *App) askRemoveReviewWorktree(pane, dir string, ra reviewAgent) {
 	h := a.hostOf(pane)
 	path := h.shortDir(ra.path)
 	remove := func(force bool) func() {
 		return func() {
-			p := proto.PRWorktreeRemoveParams{Pane: pane, Path: ra.path, Force: force}
+			p := proto.PRWorktreeRemoveParams{Pane: prPane(pane, dir), Dir: dir, Path: ra.path, Force: force}
 			a.callOn(h, "pr.worktree.remove", p, func(err error) {
 				if err != nil {
 					a.toast(locales.WorktreeRemoveFailed(err.Error()))

@@ -23,7 +23,6 @@ type Detail struct {
 	Deletions    int
 	ChangedFiles int
 	Labels       []string
-	Created      time.Time
 	// Requested are those whose review is asked and not given yet: users'
 	// logins, and teams' names.
 	Requested []string
@@ -59,17 +58,15 @@ type Check struct {
 }
 
 // detailFields are the fields of gh's JSON that Detail is made of.
-const detailFields = prFields + ",state,headRefOid,baseRefOid,additions,deletions,changedFiles,labels,createdAt,reviewRequests,reviews,comments"
+const detailFields = prFields + ",state,baseRefOid,additions,deletions,changedFiles,labels,reviewRequests,comments"
 
 type ghDetail struct {
 	ghPR
-	State        string    `json:"state"`
-	HeadOID      string    `json:"headRefOid"`
-	BaseOID      string    `json:"baseRefOid"`
-	Additions    int       `json:"additions"`
-	Deletions    int       `json:"deletions"`
-	ChangedFiles int       `json:"changedFiles"`
-	Created      time.Time `json:"createdAt"`
+	State        string `json:"state"`
+	BaseOID      string `json:"baseRefOid"`
+	Additions    int    `json:"additions"`
+	Deletions    int    `json:"deletions"`
+	ChangedFiles int    `json:"changedFiles"`
 	Labels       []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
@@ -78,14 +75,6 @@ type ghDetail struct {
 		Name  string `json:"name"`
 		Slug  string `json:"slug"`
 	} `json:"reviewRequests"`
-	Reviews []struct {
-		Author struct {
-			Login string `json:"login"`
-		} `json:"author"`
-		State     string    `json:"state"`
-		Body      string    `json:"body"`
-		Submitted time.Time `json:"submittedAt"`
-	} `json:"reviews"`
 	Comments []struct {
 		Author struct {
 			Login string `json:"login"`
@@ -146,7 +135,7 @@ func parseDetail(out []byte) (Detail, error) {
 		return Detail{}, fmt.Errorf("gh pr view: %w", err)
 	}
 	d := Detail{PR: g.pr(), State: g.State, HeadOID: g.HeadOID, BaseOID: g.BaseOID, Additions: g.Additions, Deletions: g.Deletions,
-		ChangedFiles: g.ChangedFiles, Created: g.Created}
+		ChangedFiles: g.ChangedFiles}
 	for _, l := range g.Labels {
 		d.Labels = append(d.Labels, l.Name)
 	}

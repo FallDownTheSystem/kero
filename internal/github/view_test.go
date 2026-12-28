@@ -19,7 +19,7 @@ func TestParseDetail(t *testing.T) {
 		"state":"OPEN","headRefOid":"h1","baseRefOid":"b1","additions":3,"deletions":1,"changedFiles":2,"createdAt":"2026-10-25T10:00:00Z",
 		"labels":[{"name":"bug"}],
 		"reviewRequests":[{"__typename":"User","login":"bob"},{"__typename":"Team","name":"Core","slug":"core"}],
-		"reviews":[{"author":{"login":"cid"},"state":"CHANGES_REQUESTED","body":"no","submittedAt":"2026-10-26T11:00:00Z"}],
+		"reviews":[{"author":{"login":"cid"},"state":"CHANGES_REQUESTED","body":"no","submittedAt":"2026-10-26T11:00:00Z","commit":{"oid":"h0"}}],
 		"comments":[{"author":{"login":"dee"},"body":"hi","createdAt":"2026-10-26T12:00:00Z","url":"c"}],
 		"statusCheckRollup":[
 			{"__typename":"CheckRun","name":"build","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"d1"},
@@ -38,6 +38,9 @@ func TestParseDetail(t *testing.T) {
 	}
 	if len(d.Reviews) != 1 || d.Reviews[0].Author != "cid" || d.Reviews[0].State != "CHANGES_REQUESTED" {
 		t.Errorf("reviews %+v", d.Reviews)
+	}
+	if d.Created.Format("2006-01-02") != "2026-10-25" || !slices.Equal(d.Reviewers, []Reviewer{{"cid", "CHANGES_REQUESTED", true}}) {
+		t.Errorf("created %v, reviewers %+v", d.Created, d.Reviewers)
 	}
 	if len(d.Comments) != 1 || d.Comments[0].Author != "dee" || d.Comments[0].Body != "hi" {
 		t.Errorf("comments %+v", d.Comments)

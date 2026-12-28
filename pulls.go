@@ -57,12 +57,9 @@ type pullsState struct {
 	// drafts are the draft reviews of the lists' repositories, by
 	// draftsKey, then by their pull requests' numbers.
 	drafts map[string]map[int]proto.PRReviewDraft
-	// worktrees are the review worktrees of the list's repository, of
-	// worktreesKey's host and repository, as worktreesPane's kerod listed
-	// them (reviewagents.go).
-	worktrees     []proto.ReviewWorktree
-	worktreesKey  string
-	worktreesPane string
+	// worktrees are the review worktrees of the lists' repositories, by
+	// worktreesKey (reviewagents.go).
+	worktrees map[string]*reviewTrees
 	// form is the New Pull Request form, and page a pull request's page,
 	// shown in the list's place while set.
 	form *prForm
@@ -220,6 +217,7 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 		}
 	}
 
+	items := a.pullsItems(h, dirs)
 	ui.Column(c.Key("pulls-bar")).Shrink(0).Padding(2, 12, 8, 12).Gap(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Height(28).Gap(4).AlignItems(ui.Center).Children(func() {
 			slot := ui.Row(c.Key("repo-slot")).Width(0).Grow(1).MinWidth(28).Height(26).Clip()
@@ -252,39 +250,24 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 			segmented(c, "filter", &ps.filter, []string{github.FilterAll, github.FilterMine, github.FilterReview},
 				[]string{locales.PrsAll(), locales.PrsMine(), locales.PrsReviewRequested()})
 		})
+		a.reviewsReady(c, pal, s, pane, items)
 	})
 
-	if res != nil && res.Error == "" {
-		a.reviewAgentsView(c, pal, s, pane, res)
-	}
-	if len(dirs) > 0 {
-		a.pullsSections(c, pal, s, pane, dirs)
+	// With nothing to list, why not has the view to itself.
+	if len(dirs) == 0 && !slices.ContainsFunc(items, func(it pullsItem) bool { return it.pr != nil }) {
+		switch {
+		case ps.err != "" && res == nil:
+			a.sideMessage(c, pal, locales.PrsCantList(), ps.err)
+		case res == nil:
+			ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
+		case res.Error != "":
+			a.sideMessage(c, pal, locales.PrsCantList(), res.Error)
+		default:
+			a.sideMessage(c, pal, locales.PrsNone(), locales.PrsNoneDetail(pullsSlug(res)))
+		}
 		return
 	}
-	switch {
-	case ps.err != "" && res == nil:
-		a.sideMessage(c, pal, locales.PrsCantList(), ps.err)
-		return
-	case res == nil:
-		ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
-		return
-	case res.Error != "":
-		a.sideMessage(c, pal, locales.PrsCantList(), res.Error)
-		return
-	case len(res.PRs) == 0:
-		a.sideMessage(c, pal, locales.PrsNone(), locales.PrsNoneDetail(pullsSlug(res)))
-		return
-	}
-	// A refresh that failed leaves the list as it was, and says why.
-	if ps.err != "" {
-		_, removed, _ := a.diffColors(c, pal)
-		ui.Text(c, ps.err).FontSize(12).TextColor(removed).LineHeight(1.35).Padding(0, 12, 6, 12).Selectable()
-	}
-	ls := &ps.list
-	ls.Key = func(i int) any { return res.PRs[i].Number }
-	ui.List(c.Key("prs"), ls, len(res.PRs), func(i int) {
-		a.pullRow(c, pal, s, pane, "", res, res.PRs[i])
-	}).Grow(1).MinHeight(0).Padding(0, 6, 16, 6)
+	a.pullsList(c, pal, s, pane, items, width)
 }
 
 // pullsSlug is the repository a list is of, as OWNER/NAME.
@@ -388,21 +371,19 @@ func (a *App) repoButton(c *ui.Context, pal *palette, s *proto.Session, res *pro
 func (a *App) fetchPulls(pane *proto.Pane, key string) {
 	ps := &a.side.pulls
 	h := a.hostOf(pane.ID)
-	a.fetchList(h, &ps.pullsList, key, proto.PRListParams{Pane: pane.ID, Remote: ps.remote, Filter: ps.filter}, func(res *proto.PRList) {
-		a.fetchReviewWorktrees(h, pane.ID, pullsSlug(res))
-	})
+	a.fetchList(h, &ps.pullsList, key, proto.PRListParams{Pane: pane.ID, Remote: ps.remote, Filter: ps.filter, Viewer: true})
 }
 
 // fetchSection asks h for the list of a project's additional directory.
 func (a *App) fetchSection(h *host, dir string, key string) {
 	ps := &a.side.pulls
 	l := ps.section(h, dir)
-	a.fetchList(h, l, key, proto.PRListParams{Dir: dir, Remote: l.remote, Filter: ps.filter}, nil)
+	a.fetchList(h, l, key, proto.PRListParams{Dir: dir, Remote: l.remote, Filter: ps.filter, Viewer: true})
 }
 
-// fetchList asks h for list l, as p names it by key, and its draft
-// reviews; then, once it came, runs then.
-func (a *App) fetchList(h *host, l *pullsList, key string, p proto.PRListParams, then func(res *proto.PRList)) {
+// fetchList asks h for list l, as p names it by key, then for its draft
+// reviews and review worktrees.
+func (a *App) fetchList(h *host, l *pullsList, key string, p proto.PRListParams) {
 	ps := &a.side.pulls
 	cl := h.cl
 	if cl == nil {
@@ -432,9 +413,7 @@ func (a *App) fetchList(h *host, l *pullsList, key string, p proto.PRListParams,
 			}
 			l.res, l.err = &res, ""
 			a.fetchDrafts(h, pullsSlug(&res))
-			if then != nil {
-				then(&res)
-			}
+			a.fetchReviewWorktrees(h, p.Pane, p.Dir, pullsSlug(&res))
 		})
 	}()
 }
@@ -468,21 +447,6 @@ func (a *App) fetchDrafts(h *host, slug string) {
 	}()
 }
 
-// listDraft returns the draft review of a pull request of the list, which
-// h shows, and whether the list marks it: while it has comments or a
-// summary, or its agent reviews; false for none. A draft whose comments
-// were all deleted marks nothing.
-func (a *App) listDraft(h *host, res *proto.PRList, number int) (proto.PRReviewDraft, bool) {
-	dr, ok := a.side.pulls.drafts[draftsKey(h, pullsSlug(res))][number]
-	return dr, ok && (len(dr.Comments) > 0 || strings.TrimSpace(dr.Summary) != "" || a.reviewing(dr))
-}
-
-// reviewing tells a draft whose agent works on it.
-func (a *App) reviewing(dr proto.PRReviewDraft) bool {
-	p := a.draftAgent(dr)
-	return p != nil && p.Status == proto.Working
-}
-
 // draftSession is the session of a draft's agent: the one kerod bound it
 // to, else, for a draft from before kerod did, its pane's; nil once it
 // closed.
@@ -511,147 +475,6 @@ func (a *App) draftAgent(dr proto.PRReviewDraft) *proto.Pane {
 		return &s.Panes[i]
 	}
 	return s.FocusPane()
-}
-
-// pullRow is an open pull request: its number and title, its author, its
-// branches, its checks and its review, which a click opens on GitHub, with
-// Review, which has an agent review it; or, while it has a draft review,
-// the review's pill under them, and the row marked.
-func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, dir string, res *proto.PRList, pr proto.PullRequest) {
-	dr, drafted := a.listDraft(a.hostOf(pane.ID), res, pr.Number)
-	row := ui.Row(c).FillWidth().Padding(6, 6, 6, 6).Gap(8).AlignItems(ui.Center).Radius(6).Cursor(ui.CursorPointer).Tooltip(pr.URL)
-	switch {
-	case row.Hovered():
-		row.Background(pal.rowHover.Alpha(0.6))
-	case drafted:
-		row.Background(pal.accent.Alpha(0.07))
-	}
-	if drafted {
-		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + 6, W: 3, H: r.H - 12}, pal.accent, 1.5)
-		})
-	}
-	slug := pullsSlug(res)
-	launch := func(mode string) { a.askReview(s, pane, dir, res.Remote, slug, pr, mode) }
-	agent, _ := a.prAgent(a.hostOf(pane.ID), slug, pr.Number)
-	row.ContextMenu(func(m *ui.Menu) {
-		if agent.session != nil {
-			id := agent.session.ID
-			if m.Item(locales.PrsOpenAgent()).Chosen() {
-				a.selectSession(id)
-			}
-			m.Separator()
-		}
-		reviewItems(m, dir, launch)
-		a.pullRowActions(m, pane, dir, res.Remote, slug, pr)
-		m.Separator()
-		checkoutItems(m, a.hostOf(pane.ID), dir, func(here bool) { a.checkoutPR(s, pane, dir, res.Remote, pr, here) })
-		m.Separator()
-		if m.Item(locales.PrsOpen()).Chosen() {
-			openURL(pr.URL)
-		}
-		if m.Item(locales.PrsCopyLink()).Chosen() {
-			c.WriteClipboard(pr.URL)
-		}
-	})
-	if row.Clicked() {
-		a.openPRPage(pane, dir, res.Remote, slug, pr)
-	}
-	row.Children(func() {
-		icon, col := prIcon, pal.accent
-		if pr.Draft {
-			icon, col = draftPRIcon, pal.textFaint
-		}
-		ui.Icon(c, icon).Size(14, 14).TextColor(col).Shrink(0).AlignSelf(ui.Start).Margin(2, 0, 0, 0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "#"+strconv.Itoa(pr.Number)).FontSize(12.5).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Shrink(0)
-				ui.Text(c, pr.Title).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0)
-			})
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				meta := pr.Author + " · " + pr.Head + " → " + pr.Base
-				if pr.CrossRepo && pr.HeadOwner != "" {
-					meta = pr.Author + " · " + pr.HeadOwner + ":" + pr.Head + " → " + pr.Base
-				}
-				ui.Text(c, meta).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-				a.prBadges(c, pal, pr)
-			})
-			// A line of its own, which takes nothing of the title's.
-			if drafted {
-				ui.Row(c).Margin(3, 0, 1, 0).Children(func() { a.draftPill(c, pal, dr) })
-			}
-		})
-		if row.Hovered() {
-			iconButton(c, "open", linkIcon, locales.PrsOpen(), pal, func() { openURL(pr.URL) })
-		}
-		switch {
-		case agent.session != nil:
-			a.agentButton(c, pal, agent.session)
-		case !drafted:
-			a.reviewButton(c, pal, dir, launch)
-		}
-	})
-}
-
-// draftPill is a pull request's draft review, in the list: Reviewing while
-// its agent works, Review Ready once it is done, In Review for the user's
-// own; and how many comments it has so far. A click on it goes to the row,
-// which opens the pull request.
-func (a *App) draftPill(c *ui.Context, pal *palette, dr proto.PRReviewDraft) {
-	working := a.reviewing(dr)
-	n := len(dr.Comments)
-	pill := ui.Row(c.Key("draft")).Height(22).Padding(0, 9, 0, 8).Gap(6).Radius(11).AlignItems(ui.Center).MinWidth(0)
-	label, fg := locales.PrsReviewReady(), pal.onAccent
-	switch {
-	case working:
-		label, fg = locales.PrsReviewing(), pal.accent
-		pill.Background(pal.accent.Alpha(0.16)).InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.45))
-	case dr.Agent == "":
-		label = locales.PrsInReview()
-		pill.Background(pal.accentBg)
-	default:
-		pill.Background(pal.accentBg)
-	}
-	pill.TextColor(fg).Children(func() {
-		switch {
-		case working:
-			ui.Spinner(c).Size(10, 10)
-		case dr.Agent != "":
-			ui.Text(c, "✓").FontSize(11.5).FontWeight(700).SingleLine()
-		}
-		ui.Text(c, label).FontSize(11.5).FontWeight(650).SingleLine()
-		ui.Box(c).Size(1, 11).Background(fg.Alpha(0.4))
-		ui.Icon(c, commentIcon).Size(11, 11).Shrink(0)
-		ui.Text(c, locales.PrsDraftComments(n)).FontSize(11.5).FontWeight(600).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
-	})
-}
-
-// prBadges are a pull request's draft, checks and review, each a pill of
-// its own: as words side by side, ✓ Checks and Approved read as one.
-func (a *App) prBadges(c *ui.Context, pal *palette, pr proto.PullRequest) {
-	added, removed, _ := a.diffColors(c, pal)
-	badge := func(text string, col ui.Color) {
-		ui.Box(c).Height(17).Padding(0, 6).Radius(5).Center().Shrink(0).Background(col.Alpha(0.13)).Children(func() {
-			ui.Text(c, text).FontSize(11).FontWeight(550).TextColor(col).SingleLine()
-		})
-	}
-	if pr.Draft {
-		badge(locales.PrsDraft(), pal.textFaint)
-	}
-	switch pr.Checks {
-	case "success":
-		badge("✓ "+locales.PrsChecksPassed(), added)
-	case "failure":
-		badge("✕ "+locales.PrsChecksFailed(), removed)
-	case "pending":
-		badge("● "+locales.PrsChecksPending(), pal.attention)
-	}
-	switch pr.Review {
-	case "APPROVED":
-		badge(locales.PrsApproved(), added)
-	case "CHANGES_REQUESTED":
-		badge(locales.PrsChangesRequested(), removed)
-	}
 }
 
 // Where startReview has the agent review: in a new session, in a worktree
@@ -781,7 +604,7 @@ func (a *App) askReview(s *proto.Session, pane *proto.Pane, dir, remote, slug st
 		prompt: fillReview(setup.Prompt, pr, ticket), where: reviewWorktree}
 	// A review of it already: its agent to go to, and its worktree to
 	// review in again, rather than check the pull request out anew.
-	if ra, ok := a.prAgent(a.hostOf(pane.ID), slug, pr.Number); ok && mode == reviewWorktree {
+	if ra, ok := a.prAgent(a.hostOf(pane.ID), dir, slug, pr.Number); ok && mode == reviewWorktree {
 		if ra.session != nil {
 			w.agent = ra.session.ID
 		}

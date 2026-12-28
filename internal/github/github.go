@@ -138,11 +138,23 @@ type PR struct {
 	// Review is GitHub's review decision: "APPROVED", "CHANGES_REQUESTED",
 	// "REVIEW_REQUIRED", or "".
 	Review  string
+	Created time.Time
 	Updated time.Time
+	// Reviewers are those who reviewed it, in the order they first did.
+	Reviewers []Reviewer
+}
+
+// Reviewer is someone who reviewed a pull request, and how their review
+// stands: State is APPROVED, CHANGES_REQUESTED, DISMISSED or COMMENTED;
+// Outdated, that the pull request got commits since.
+type Reviewer struct {
+	Login    string
+	State    string
+	Outdated bool
 }
 
 // prFields are the fields of gh's JSON that PR is made of.
-const prFields = "number,title,body,url,author,headRefName,headRepositoryOwner,isCrossRepository,baseRefName,isDraft,statusCheckRollup,reviewDecision,updatedAt"
+const prFields = "number,title,body,url,author,headRefName,headRepositoryOwner,isCrossRepository,baseRefName,isDraft,statusCheckRollup,reviewDecision,createdAt,updatedAt,headRefOid,reviews"
 
 type ghPR struct {
 	Number int    `json:"number"`
@@ -161,7 +173,24 @@ type ghPR struct {
 	Draft     bool      `json:"isDraft"`
 	Checks    []ghCheck `json:"statusCheckRollup"`
 	Review    string    `json:"reviewDecision"`
+	Created   time.Time `json:"createdAt"`
 	Updated   time.Time `json:"updatedAt"`
+	HeadOID   string    `json:"headRefOid"`
+	// Reviews are oldest first.
+	Reviews []ghReview `json:"reviews"`
+}
+
+// ghReview is a review given, on Commit, the head at the time.
+type ghReview struct {
+	Author struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	State     string    `json:"state"`
+	Body      string    `json:"body"`
+	Submitted time.Time `json:"submittedAt"`
+	Commit    struct {
+		OID string `json:"oid"`
+	} `json:"commit"`
 }
 
 // ghCheck is a check run's (status, conclusion) or a commit status's
@@ -174,7 +203,32 @@ type ghCheck struct {
 
 func (p ghPR) pr() PR {
 	return PR{Number: p.Number, Title: p.Title, Body: p.Body, URL: p.URL, Author: p.Author.Login, Head: p.Head, HeadOwner: p.HeadOwner.Login,
-		CrossRepo: p.CrossRepo, Base: p.Base, Draft: p.Draft, Checks: checks(p.Checks), Review: p.Review, Updated: p.Updated}
+		CrossRepo: p.CrossRepo, Base: p.Base, Draft: p.Draft, Checks: checks(p.Checks), Review: p.Review,
+		Created: p.Created, Updated: p.Updated, Reviewers: reviewers(p.Author.Login, p.HeadOID, p.Reviews)}
+}
+
+// reviewers are those who reviewed a pull request of author's at head,
+// but author, whose replies GitHub counts as reviews: each one's last
+// review that decided, else the last that commented.
+func reviewers(author, head string, reviews []ghReview) []Reviewer {
+	var out []Reviewer
+	at := map[string]int{}
+	for _, r := range reviews {
+		login := r.Author.Login
+		if r.State == "PENDING" || login == author {
+			continue
+		}
+		i, ok := at[login]
+		if !ok {
+			i = len(out)
+			at[login] = i
+			out = append(out, Reviewer{})
+		}
+		if r.State != "COMMENTED" || !ok || out[i].State == "COMMENTED" {
+			out[i] = Reviewer{Login: login, State: r.State, Outdated: r.Commit.OID != "" && r.Commit.OID != head}
+		}
+	}
+	return out
 }
 
 // checks sums checks up: failure when one failed, else pending when one

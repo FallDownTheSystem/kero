@@ -206,12 +206,25 @@ func TestReviewWorktreesLeft(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Number != 5 || got[0].Branch != "review/pr-5" || !samePath(got[0].Path, wt) || got[0].Files != 1 {
 		t.Fatalf("review worktrees %+v, %v", got, err)
 	}
+	// Of a folder, as a project's additional directory, whose repository it
+	// is, whatever the pane's.
+	other, err := d.create(proto.CreateParams{Dir: gitRepo(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.removeSession(other.ID)
+	if got, err := d.reviewWorktrees(proto.PRWorktreesParams{Pane: other.ID, Dir: repo}); err != nil || len(got) != 1 || got[0].Number != 5 {
+		t.Errorf("of the folder %+v, %v", got, err)
+	}
+	if err := d.removeReviewWorktree(proto.PRWorktreeRemoveParams{Pane: other.ID, Path: got[0].Path}); err == nil || !strings.Contains(err.Error(), "no review's worktree") {
+		t.Errorf("removed another repository's: %v", err)
+	}
 	in, err := d.create(proto.CreateParams{Dir: wt})
 	if err != nil {
 		t.Fatal(err)
 	}
 	remove := func(force bool) error {
-		return d.removeReviewWorktree(proto.PRWorktreeRemoveParams{Pane: s.ID, Path: got[0].Path, Force: force})
+		return d.removeReviewWorktree(proto.PRWorktreeRemoveParams{Dir: repo, Path: got[0].Path, Force: force})
 	}
 	if err := remove(true); err == nil || !strings.Contains(err.Error(), "session") {
 		t.Errorf("removed one a session works in: %v", err)

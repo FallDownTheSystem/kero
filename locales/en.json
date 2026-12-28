@@ -294,6 +294,7 @@
       }
     }
   },
+  "agoPast": "{time} ago",
   "paneSplitLeft": "Split Left",
   "paneSplitUp": "Split Up",
   "paneSwap": "Swap Panes",
@@ -1935,6 +1936,21 @@
   "prsChecksPending": "Checks",
   "prsApproved": "Approved",
   "prsChangesRequested": "Changes requested",
+  "prsCreatedAt": "Created {time}",
+  "prsUpdatedAt": "Updated {time}",
+  "prsReviewCount": "{count, plural, one {# review} other {# reviews}}",
+  "@prsReviewCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsYou": "You",
+  "prsYouApproved": "You approved.",
+  "prsYouRequested": "You requested changes.",
+  "prsYouCommented": "You commented.",
+  "prsYouOutdated": "New commits since.",
   "prsReview": "Review",
   "prsReviewTip": "Have an agent review this pull request in a new worktree. Right-click for more places.",
   "prsReviewWorktree": "Review in New Worktree",
@@ -2021,7 +2037,6 @@
   "prsReviewExistingDetail": "Kero starts the agent in a new session, in the earlier review's worktree, {path}.",
   "prsUseExisting": "Earlier Worktree",
   "prsUseNew": "New Worktree",
-  "prsAgents": "Review Agents",
   "prsAgent": "Agent",
   "prsOpenAgent": "Open Review Agent",
   "prsAgentOptions": "Review Agent Options",
@@ -2057,7 +2072,18 @@
   "worktreeRemoveFailed": "Couldn't remove the worktree: {error}",
   "prsReviewing": "Reviewing",
   "prsReviewReady": "Review Ready",
-  "prsInReview": "In Review",
+  "prsYourDraft": "Your Draft",
+  "prsOpenComments": "Open Review Comments",
+  "prsUnlisted": "Not in this list",
+  "prsReviewsReady": "{count, plural, one {# review ready} other {# reviews ready}}",
+  "@prsReviewsReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsOpenNext": "Open Next",
   "prsDraftComments": "{count, plural, =0 {no comments yet} one {# comment} other {# comments}}",
   "@prsDraftComments": {
     "placeholders": {

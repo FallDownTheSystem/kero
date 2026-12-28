@@ -55,7 +55,19 @@ type (
 		Draft     bool   `json:"draft,omitempty"`
 		Checks    string `json:"checks,omitempty"`
 		Review    string `json:"review,omitempty"`
-		Updated   int64  `json:"updated"` // unix seconds
+		Created   int64  `json:"created,omitempty"` // unix seconds, as Updated; 0 of an older kerod
+		Updated   int64  `json:"updated"`
+		// Reviewers are those who reviewed it, its author aside.
+		Reviewers []PRReviewer `json:"reviewers,omitempty"`
+	}
+	// PRReviewer is someone who reviewed a pull request: State is that of
+	// their last review that decided, APPROVED, CHANGES_REQUESTED or
+	// DISMISSED, else COMMENTED; Outdated, that the pull request got
+	// commits since.
+	PRReviewer struct {
+		Login    string `json:"login"`
+		State    string `json:"state"`
+		Outdated bool   `json:"outdated,omitempty"`
 	}
 
 	// PRDraftParams ask what a pull request of a pane's branch into Base,
@@ -205,7 +217,6 @@ type (
 		Deletions    int             `json:"deletions"`
 		ChangedFiles int             `json:"changedFiles"`
 		Labels       []string        `json:"labels,omitempty"`
-		Created      int64           `json:"created"` // unix seconds
 		Requested    []string        `json:"requested,omitempty"`
 		Reviews      []PRReview      `json:"reviews,omitempty"`
 		Comments     []PRComment     `json:"comments,omitempty"`
@@ -250,6 +261,7 @@ type (
 	// with, as []ReviewWorktree.
 	PRWorktreesParams struct {
 		Pane string `json:"pane"`
+		Dir  string `json:"dir,omitempty"` // the repository, as PRListParams' Dir
 	}
 	// ReviewWorktree is a worktree a review checked pull request Number
 	// out in, on Branch, a review/pr-<number> one: Files are its changed
@@ -265,6 +277,7 @@ type (
 	// with Force.
 	PRWorktreeRemoveParams struct {
 		Pane  string `json:"pane"`
+		Dir   string `json:"dir,omitempty"` // the repository, as PRListParams' Dir
 		Path  string `json:"path"`
 		Force bool   `json:"force,omitempty"`
 	}

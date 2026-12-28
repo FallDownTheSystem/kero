@@ -50,6 +50,12 @@ type prPage struct {
 	at     prSpot
 	reveal int
 	view   ui.Rect
+	// jump has the page go to the draft review's first comment, once both
+	// the pull request and the draft came (jumpToDraft).
+	jump bool
+	// draftHead is the commit of the draft the page was opened for, which
+	// the pull request may have gone past.
+	draftHead string
 	// acts are its actions (pr_actions.go).
 	acts prActs
 }
@@ -90,6 +96,47 @@ func (a *App) openPRPage(pane *proto.Pane, dir, remote, slug string, pr proto.Pu
 	a.fetchPRPage(g)
 }
 
+// of tells the page of a pull request, by the list it is of and its number.
+func (g *prPage) of(pane *proto.Pane, dir, slug string, number int) bool {
+	return g.pane == pane.ID && g.root == pane.Git.Root && g.dir == dir && g.pr.Number == number && strings.EqualFold(g.repoSlug(), slug)
+}
+
+// openPRComments shows a pull request's draft review: its page on the
+// Files tab, at the draft's first comment, every file with one unfolded.
+// The page shown already stays, unless the draft is of a commit it may
+// have been loaded before.
+func (a *App) openPRComments(pane *proto.Pane, dir, remote, slug string, pr proto.PullRequest) {
+	g := a.side.pulls.page
+	dr := a.side.pulls.drafts[draftsKey(a.hostOf(pane.ID), slug)][pr.Number]
+	if g != nil && g.res != nil && (g.res.HeadOID == dr.Head || g.draftHead == dr.Head) && g.of(pane, dir, slug, pr.Number) {
+		a.openPRView(pane.ID)
+		a.fetchDraftReview(g)
+	} else {
+		a.openPRPage(pane, dir, remote, slug, pr)
+		g = a.side.pulls.page
+	}
+	g.tab, g.jump, g.draftHead, g.review.asked = prFiles, true, dr.Head, false
+}
+
+// jumpToDraft goes to the draft review's first comment, as openPRComments
+// asked, once what it takes came.
+func (a *App) jumpToDraft(g *prPage) {
+	if !g.jump || g.res == nil || !g.review.asked {
+		return
+	}
+	g.jump = false
+	var drafts []prSpot
+	for _, at := range prSpots(g) {
+		if at.draft != 0 {
+			a.unfoldPRFile(g, at.path)
+			drafts = append(drafts, at)
+		}
+	}
+	if len(drafts) > 0 {
+		a.goToSpot(g, drafts[0])
+	}
+}
+
 // fetchPRPage asks for the pull request, and its changes.
 func (a *App) fetchPRPage(g *prPage) {
 	cl := a.hostOf(g.pane).cl
@@ -122,6 +169,7 @@ func (a *App) fetchPRPage(g *prPage) {
 				g.files = map[string]*sideFile{}
 			}
 			g.res, g.pr = &res, res.PullRequest
+			a.jumpToDraft(g)
 		})
 	}()
 }
@@ -140,11 +188,14 @@ func (a *App) prPageView(c *ui.Context, pal *palette, s *proto.Session, pane *pr
 		iconButton(c, "open", linkIcon, locales.PrsOpen(), pal, func() { openURL(g.pr.URL) })
 		a.prLinkButton(c, pal, s, g)
 		pr := g.pr
-		if ag, _ := a.prAgent(a.hostOf(pane.ID), g.repoSlug(), pr.Number); ag.session != nil {
+		if ag, _ := a.prAgent(a.hostOf(pane.ID), g.dir, g.repoSlug(), pr.Number); ag.session != nil {
 			a.agentButton(c, pal, ag.session)
 		}
-		a.checkoutButton(c, pal, a.hostOf(pane.ID), g.dir, func(here bool) { a.checkoutPR(s, pane, g.dir, g.remote, pr, here) })
-		a.reviewButton(c, pal, g.dir, func(mode string) { a.askReview(s, pane, g.dir, g.remote, g.slug, pr, mode) })
+		// Of one the list hasn't, whose branch comes with the page.
+		ui.Row(c.Key("start")).Gap(4).AlignItems(ui.Center).Shrink(0).Disabled(pr.Head == "").Children(func() {
+			a.checkoutButton(c, pal, a.hostOf(pane.ID), g.dir, func(here bool) { a.checkoutPR(s, pane, g.dir, g.remote, pr, here) })
+			a.reviewButton(c, pal, g.dir, func(mode string) { a.askReview(s, pane, g.dir, g.remote, g.slug, pr, mode) })
+		})
 	})
 	if ps.page == nil {
 		return
@@ -235,7 +286,9 @@ func (a *App) prMeta(c *ui.Context, pal *palette, g *prPage) {
 		if g.pr.CrossRepo && g.pr.HeadOwner != "" {
 			head = g.pr.HeadOwner + ":" + head
 		}
-		ui.Text(c, locales.PrsByInto(g.pr.Author, head, g.pr.Base)).FontSize(12).TextColor(pal.textMuted).LineHeight(1.35).MinWidth(0).Shrink(1)
+		if head != "" {
+			ui.Text(c, locales.PrsByInto(g.pr.Author, head, g.pr.Base)).FontSize(12).TextColor(pal.textMuted).LineHeight(1.35).MinWidth(0).Shrink(1)
+		}
 		if g.res != nil {
 			a.lineCounts(c, pal, g.res.Additions, g.res.Deletions, 12)
 		}
@@ -575,7 +628,8 @@ func (a *App) prTimeline(c *ui.Context, pal *palette, g *prPage) {
 
 // prSpots are the comments on the page's diffs, in the order of their
 // files, then of their lines: the draft review's, and the threads that
-// aren't outdated.
+// aren't outdated. Those on files the page doesn't have come first, as
+// prGoneComments shows them.
 func prSpots(g *prPage) []prSpot {
 	if g.res == nil {
 		return nil
@@ -605,10 +659,10 @@ func prSpots(g *prPage) []prSpot {
 		if i, ok := order[path]; ok {
 			return i
 		}
-		return len(order)
+		return -1
 	}
 	slices.SortStableFunc(spots, func(x, y prSpot) int {
-		if d := rank(x.path) - rank(y.path); d != 0 {
+		if d := rank(x.path) - rank(y.path); d != 0 || rank(x.path) < 0 {
 			return d
 		}
 		return x.line - y.line
@@ -641,11 +695,16 @@ func (a *App) jumpComment(g *prPage, by int) {
 func (a *App) goToSpot(g *prPage, at prSpot) {
 	g.at, g.reveal, g.rv.at = at, revealFrames, at.draft
 	g.tab = prFiles
+	a.unfoldPRFile(g, at.path)
+}
+
+// unfoldPRFile unfolds a file's diff on the page.
+func (a *App) unfoldPRFile(g *prPage, path string) {
 	ch := &a.side.changes
 	if ch.collapsed == nil {
 		ch.collapsed = map[string]bool{}
 	}
-	ch.collapsed[prFileKey(g.res, at.path)] = false
+	ch.collapsed[prFileKey(g.res, path)] = false
 }
 
 // prFileKey is what a file of the page's changes folds by.
@@ -708,13 +767,18 @@ const (
 func (a *App) prPageFiles(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, g *prPage, width float32) {
 	v := g.res
 	if v.FetchError != "" || len(v.Files) == 0 {
-		ui.Column(c.Key("no-files")).Grow(1).Padding(0, 6, 0, 0).AlignItems(ui.Stretch).Children(func() {
-			a.prGoneComments(c, pal, g)
-			if v.FetchError != "" {
-				a.sideMessage(c, pal, locales.PrsCantFetch(), v.FetchError)
-			} else {
-				a.sideMessage(c, pal, locales.PrsNoFiles(), "")
-			}
+		// The draft's comments scroll, however many.
+		box := ui.Scroll(c.Key("no-files")).Grow(1).MinHeight(0)
+		g.view = box.Bounds()
+		box.Children(func() {
+			ui.Column(c).Grow(1).Shrink(0).Padding(0, 6, 0, 0).AlignItems(ui.Stretch).Children(func() {
+				a.prGoneComments(c, pal, g)
+				if v.FetchError != "" {
+					a.sideMessage(c, pal, locales.PrsCantFetch(), v.FetchError)
+				} else {
+					a.sideMessage(c, pal, locales.PrsNoFiles(), "")
+				}
+			})
 		})
 		return
 	}

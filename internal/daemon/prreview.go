@@ -518,13 +518,13 @@ func inHunks(hs []hunk, c proto.PRDraftComment) error {
 // number.
 var reviewBranchRe = regexp.MustCompile(`^review/pr-([0-9]+)(?:-[0-9]+)?$`)
 
-// reviewWorktrees returns the worktrees of a pane's repository that
+// reviewWorktrees returns the worktrees of a pane's or folder's repository that
 // reviews checked pull requests out in, as their branches tell, which
 // stay after their sessions close unless the user removes them.
 func (d *Daemon) reviewWorktrees(p proto.PRWorktreesParams) ([]proto.ReviewWorktree, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	r, _, _, err := d.paneRepo(ctx, p.Pane)
+	r, err := d.prRepo(ctx, p.Pane, p.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -557,7 +557,7 @@ func (d *Daemon) reviewWorktrees(p proto.PRWorktreesParams) ([]proto.ReviewWorkt
 func (d *Daemon) removeReviewWorktree(p proto.PRWorktreeRemoveParams) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	r, _, _, err := d.paneRepo(ctx, p.Pane)
+	r, err := d.prRepo(ctx, p.Pane, p.Dir)
 	if err != nil {
 		return err
 	}
