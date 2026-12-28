@@ -102,12 +102,7 @@ func (r Repo) writeOnce(ctx context.Context, env []string, stdin string, progres
 	// Canceled, git is interrupted, as Ctrl+C does, so that it removes its
 	// locks, as index.lock, which killed it would leave to block every git
 	// after it; killed when it can't be, as on Windows, or doesn't end.
-	cmd.Cancel = func() error {
-		if err := cmd.Process.Signal(os.Interrupt); err != nil {
-			return cmd.Process.Kill()
-		}
-		return nil
-	}
+	cmd.Cancel = func() error { return interrupt(cmd) }
 	cmd.WaitDelay = 5 * time.Second
 	hide(cmd)
 	if stdin != "" {

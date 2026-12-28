@@ -46,10 +46,10 @@ func (d *Daemon) prCheckout(p proto.PRCheckoutParams) (proto.PRCheckedOut, error
 			return proto.PRCheckedOut{}, fmt.Errorf("the working tree has %d changed files: commit or stash them, or check the pull request out in a new worktree", st.Files)
 		}
 	}
-	branch, err := fetchPR(ctx, r, p.Remote, p.Number, p.Head, p.CrossRepo)
-	if err != nil {
+	if err := d.fetchPR(ctx, r, p.Remote, p.Number, p.Head, p.CrossRepo, 0); err != nil {
 		return proto.PRCheckedOut{}, err
 	}
+	_, branch := prRef(p.Number, p.Head, p.CrossRepo)
 	got := proto.PRCheckedOut{Branch: branch, Base: p.Remote + "/" + branch}
 	// A fork's branch isn't the remote's to push to.
 	if branch == p.Head && !p.CrossRepo {

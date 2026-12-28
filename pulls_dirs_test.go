@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -84,6 +85,9 @@ func TestPullsAdditionalDirs(t *testing.T) {
 			return json.RawMessage("null"), nil
 		case "pr.drafts", "pr.worktrees":
 			return []any{}, nil
+		case "pr.launch":
+			// A kerod older than it.
+			return nil, fmt.Errorf("unknown method %q", method)
 		case "pr.fetch":
 			var p proto.PRFetchParams
 			json.Unmarshal(raw, &p)
@@ -135,7 +139,8 @@ func TestPullsAdditionalDirs(t *testing.T) {
 	}
 
 	// Review in New Worktree fetches in the directory, and starts the
-	// session there, in the session's project.
+	// session there, in the session's project: of a kerod with no
+	// pr.launch, here, fetched first, then created.
 	if err := tt.RightClick("Speed up the client"); err != nil {
 		t.Fatal(err)
 	}

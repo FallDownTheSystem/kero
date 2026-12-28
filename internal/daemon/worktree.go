@@ -109,6 +109,14 @@ func (d *Daemon) addWorktree(dir string, p proto.CreateParams) (*proto.Worktree,
 			d.log.Printf("pushing %s to %s/%s: %v", branch, p.PushRemote, p.PushBranch, err)
 		}
 	}
+	d.copyIncluded(ctx, r, path)
+	d.setUpWorktree(main, path, branch, fetch)
+	return &proto.Worktree{Path: path, Branch: branch, Base: from, Main: main}, nil
+}
+
+// copyIncluded copies .worktreeinclude's files of r's main checkout to
+// its new worktree at path.
+func (d *Daemon) copyIncluded(ctx context.Context, r git.Repo, path string) {
 	// Other worktrees in the repository are no source of its files.
 	n, err := r.CopyIncluded(ctx, path, worktreeDir, ".claude/worktrees")
 	if err != nil {
@@ -117,8 +125,6 @@ func (d *Daemon) addWorktree(dir string, p proto.CreateParams) (*proto.Worktree,
 	if n > 0 {
 		d.log.Printf("copied %d files of .worktreeinclude to %s", n, path)
 	}
-	d.setUpWorktree(main, path, branch, fetch)
-	return &proto.Worktree{Path: path, Branch: branch, Base: from, Main: main}, nil
 }
 
 // countWorktreeSessions sets how many sessions have a pane working in
@@ -179,6 +185,10 @@ func (d *Daemon) checkWorktree(ref string) (proto.WorktreeCheck, error) {
 	if s.worktree == nil {
 		d.mu.Unlock()
 		return proto.WorktreeCheck{}, fmt.Errorf("session %s has no worktree of its own", s.id)
+	}
+	if launchingLocked(s) {
+		d.mu.Unlock()
+		return proto.WorktreeCheck{}, fmt.Errorf("the worktree of session %s isn't made", s.id)
 	}
 	wt := *s.worktree
 	shared := d.worktreeSharedLocked(s, wt.Path)
@@ -255,7 +265,9 @@ func (d *Daemon) closeSession(p proto.CloseParams) error {
 
 // closeSessionAs is closeSession, but for its orchestrator's report.
 func (d *Daemon) closeSessionAs(p proto.CloseParams) error {
-	if !p.RemoveWorktree {
+	// A review whose worktree isn't made has none to ask about: its
+	// launch removes what it made of it.
+	if !p.RemoveWorktree || d.cancelLaunch(p.ID) {
 		return d.removeSession(p.ID)
 	}
 	wc, err := d.checkWorktree(p.ID)
@@ -376,8 +388,9 @@ func awaitExit(panes []*pane) {
 
 // reviewBranch is a branch for a review of pull request number of its
 // own, review/pr-<number>, or -2, -3, ... after it, of a name no branch
-// or worktree folder has yet: a pull request may have several reviews.
-func reviewBranch(r git.Repo, number int) string {
+// or worktree folder has yet, nor a session but s, whose worktree may be
+// still to be made: a pull request may have several reviews.
+func (d *Daemon) reviewBranch(r git.Repo, number int, s *session) string {
 	base := fmt.Sprintf("review/pr-%d", number)
 	for i := 1; ; i++ {
 		name := base
@@ -387,8 +400,16 @@ func reviewBranch(r git.Repo, number int) string {
 		if r.HasBranch(name) {
 			continue
 		}
-		if main := r.Main(); main != "" && taken(worktreePath(main, name, settings.Load().WorktreeDir)) {
-			continue
+		if main := r.Main(); main != "" {
+			path := worktreePath(main, name, settings.Load().WorktreeDir)
+			d.mu.Lock()
+			claimed := slices.ContainsFunc(d.sessions, func(o *session) bool {
+				return o != s && o.worktree != nil && samePath(o.worktree.Path, path)
+			})
+			d.mu.Unlock()
+			if claimed || taken(path) {
+				continue
+			}
 		}
 		return name
 	}

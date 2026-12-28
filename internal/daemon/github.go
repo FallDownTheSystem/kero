@@ -270,36 +270,99 @@ func (d *Daemon) prFetch(p proto.PRFetchParams) (proto.PRFetched, error) {
 	if err != nil {
 		return proto.PRFetched{}, err
 	}
-	branch, err := fetchPR(ctx, r, p.Remote, p.Number, p.Head, p.CrossRepo)
-	if err != nil {
+	if err := d.fetchPR(ctx, r, p.Remote, p.Number, p.Head, p.CrossRepo, 0); err != nil {
 		return proto.PRFetched{}, err
 	}
-	got := proto.PRFetched{Branch: reviewBranch(r, p.Number), Base: p.Remote + "/" + branch}
+	return d.prFetched(r, p, nil), nil
+}
+
+// prFetched is what prFetch tells of the pull request p names, which
+// doesn't take the fetch to know; s is the session the branch is for, nil
+// for one to come.
+func (d *Daemon) prFetched(r git.Repo, p proto.PRFetchParams, s *session) proto.PRFetched {
+	_, branch := prRef(p.Number, p.Head, p.CrossRepo)
+	got := proto.PRFetched{Branch: d.reviewBranch(r, p.Number, s), Base: p.Remote + "/" + branch}
 	// A fork's branch isn't the remote's to push to.
 	if branch == p.Head && !p.CrossRepo {
 		got.PushRemote, got.PushBranch = p.Remote, branch
 	}
-	return got, nil
+	return got
+}
+
+// prRef is the ref of the remote that has pull request number, src, and
+// the name it is fetched to under the remote's: head itself, of the
+// repository's own, else pr-<number>.
+func prRef(number int, head string, cross bool) (src, name string) {
+	if !cross && head != "" {
+		return "refs/heads/" + head, head
+	}
+	return fmt.Sprintf("refs/pull/%d/head", number), fmt.Sprintf("pr-%d", number)
 }
 
 // fetchPR fetches pull request number's branch, head, from remote, to
-// refs/remotes/<remote>/<branch>, and returns the branch: head itself, of
-// the repository's own, else pr-<number>.
-func fetchPR(ctx context.Context, r git.Repo, remote string, number int, head string, cross bool) (string, error) {
+// refs/remotes/<remote>/<branch> (prRef). One that is being fetched
+// already it waits for, as two fetches of one ref at once may fail; and
+// one fetched less than fresh ago it leaves as it is.
+func (d *Daemon) fetchPR(ctx context.Context, r git.Repo, remote string, number int, head string, cross bool, fresh time.Duration) error {
 	if number <= 0 {
-		return "", errors.New("no pull request to fetch")
+		return errors.New("no pull request to fetch")
 	}
-	if !cross && head != "" {
-		if err := r.FetchRef(ctx, remote, "refs/heads/"+head, "refs/remotes/"+remote+"/"+head); err != nil {
-			return "", err
+	src, name := prRef(number, head, cross)
+	dst := "refs/remotes/" + remote + "/" + name
+	key := r.Common + "\x00" + src + "\x00" + dst
+	d.fetchMu.Lock()
+	f := d.fetches[key]
+	if f != nil && !f.ended.IsZero() {
+		if f.err == nil && time.Since(f.ended) < fresh {
+			d.fetchMu.Unlock()
+			return nil
 		}
-		return head, nil
+		f = nil
 	}
-	name := fmt.Sprintf("pr-%d", number)
-	if err := r.FetchRef(ctx, remote, fmt.Sprintf("refs/pull/%d/head", number), "refs/remotes/"+remote+"/"+name); err != nil {
-		return "", err
+	if f == nil {
+		// The fetch is of all who wait for it: it ends as the last of
+		// them gives up, not the first.
+		fctx, cancel := context.WithTimeout(context.Background(), gitLongTimeout)
+		f = &refFetch{done: make(chan struct{}), cancel: cancel}
+		if d.fetches == nil {
+			d.fetches = map[string]*refFetch{}
+		}
+		d.fetches[key] = f
+		go func() {
+			err := r.FetchRef(fctx, remote, src, dst)
+			cancel()
+			d.fetchMu.Lock()
+			f.err, f.ended = err, time.Now()
+			d.fetchMu.Unlock()
+			close(f.done)
+		}()
 	}
-	return name, nil
+	f.waiting++
+	d.fetchMu.Unlock()
+	select {
+	case <-f.done:
+		return f.err
+	case <-ctx.Done():
+	}
+	d.fetchMu.Lock()
+	defer d.fetchMu.Unlock()
+	if f.waiting--; f.waiting == 0 {
+		f.cancel()
+		if d.fetches[key] == f {
+			delete(d.fetches, key)
+		}
+	}
+	return ctx.Err()
+}
+
+// refFetch is a fetch of a pull request's ref (fetchPR), under way or
+// ended; d.fetchMu guards it, but for err once done closed.
+type refFetch struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiting int
+	err     error
+	ended   time.Time
 }
 
 // prView returns an open pull request of a pane's repository's remote, as
@@ -384,7 +447,7 @@ func (d *Daemon) prView(p proto.PRViewParams) (proto.PRView, error) {
 // prChanges fetches a pull request's branch and base, and puts in res the
 // files it changes since its branch left the base.
 func (d *Daemon) prChanges(ctx context.Context, r git.Repo, remote string, dt github.Detail, res *proto.PRView) error {
-	if _, err := fetchPR(ctx, r, remote, dt.Number, dt.Head, dt.CrossRepo); err != nil {
+	if err := d.fetchPR(ctx, r, remote, dt.Number, dt.Head, dt.CrossRepo, 0); err != nil {
 		return err
 	}
 	if err := r.FetchRef(ctx, remote, "refs/heads/"+dt.Base, "refs/remotes/"+remote+"/"+dt.Base); err != nil {

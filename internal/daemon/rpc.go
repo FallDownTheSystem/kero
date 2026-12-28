@@ -939,6 +939,13 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		return d.prFetch(p)
 
+	case "pr.launch":
+		var p proto.PRLaunchParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.launchReview(p)
+
 	case "pr.checkout":
 		var p proto.PRCheckoutParams
 		if err := decode(&p); err != nil {

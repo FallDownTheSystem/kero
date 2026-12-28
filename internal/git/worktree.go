@@ -120,12 +120,14 @@ func Used(path string) int64 {
 func (r Repo) HasBranch(name string) bool { return r.hasRef("refs/heads/" + name) }
 
 // AddWorktree checks out a new branch from base in a linked worktree at
-// path; an existing branch, with base "", as it is.
-func (r Repo) AddWorktree(ctx context.Context, path, branch, base string) error {
+// path; an existing branch, with base "", as it is. flags are more of git
+// worktree add's, as --no-checkout, which leaves the files to
+// FillWorktree.
+func (r Repo) AddWorktree(ctx context.Context, path, branch, base string, flags ...string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	args := []string{"worktree", "add"}
+	args := append([]string{"worktree", "add"}, flags...)
 	if base != "" {
 		args = append(args, "-b", branch, "--", path, base)
 	} else {
@@ -133,6 +135,27 @@ func (r Repo) AddWorktree(ctx context.Context, path, branch, base string) error 
 	}
 	_, err := run(ctx, r.Root, nil, args...)
 	return err
+}
+
+// FillWorktree checks out the files of r, a linked worktree added with
+// --no-checkout, as git worktree add does after it: a reset, by several
+// workers here, whose progress lines go to progress, then the
+// post-checkout hook, told of a new worktree by its null commit. Unlike
+// worktree add, which runs the reset under it, canceling ctx stops it.
+func (r Repo) FillWorktree(ctx context.Context, progress func(string)) (hook, err error) {
+	workers := strconv.Itoa(min(runtime.NumCPU(), 8))
+	// Progress from the start, not from git's two seconds on.
+	if _, err := r.writeWith(ctx, []string{"GIT_PROGRESS_DELAY=0"}, "", progress,
+		"-c", "checkout.workers="+workers, "reset", "--hard", "--no-recurse-submodules"); err != nil {
+		return nil, err
+	}
+	head, err := run(ctx, r.Root, nil, "rev-parse", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	oid := strings.TrimSpace(string(head))
+	_, hook = r.write(ctx, "", nil, "hook", "run", "--ignore-missing", "post-checkout", "--", strings.Repeat("0", len(oid)), oid, "1")
+	return hook, nil
 }
 
 // Exclude adds a pattern to the repository's info/exclude, which ignores

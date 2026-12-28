@@ -47,14 +47,15 @@ func (r Repo) RemoteDefault(remote string) string {
 
 // FetchRef fetches a ref of a remote into a ref of the repository's,
 // over what it was: src as the remote names it, dst as
-// refs/remotes/<remote>/<name>.
+// refs/remotes/<remote>/<name>. It leaves out git's own maintenance after
+// a fetch, which Git for Windows runs before the fetch returns.
 func (r Repo) FetchRef(ctx context.Context, remote, src, dst string) error {
 	for _, s := range []string{remote, src, dst} {
 		if s == "" || strings.HasPrefix(s, "-") || strings.ContainsAny(s, " :\x00\n~^?*[\\") {
 			return errors.New("not a ref to fetch: " + s)
 		}
 	}
-	_, err := r.write(ctx, "", nil, "fetch", "--no-tags", remote, "+"+src+":"+dst)
+	_, err := r.write(ctx, "", nil, "fetch", "--no-tags", "--no-auto-gc", remote, "+"+src+":"+dst)
 	return err
 }
 

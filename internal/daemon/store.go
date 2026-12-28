@@ -68,6 +68,8 @@ type savedPane struct {
 	Created int64               `json:"created"`
 	Cols    int                 `json:"cols"`
 	Rows    int                 `json:"rows"`
+	// Launch is a review's whose worktree isn't made (pr_launch.go).
+	Launch *savedLaunch `json:"launch,omitempty"`
 }
 
 func (d *Daemon) statePath() string { return filepath.Join(d.dir, "state.json") }
@@ -107,6 +109,9 @@ func (d *Daemon) saveState() {
 				Agent: p.info.AgentSession, Turn: p.info.Turn, Created: p.info.Created, Cols: p.info.Cols, Rows: p.info.Rows}
 			if p.info.Browser() {
 				sp.Title, sp.Opener = p.info.Title, p.info.Opener
+			}
+			if p.launch != nil {
+				sp.Launch = p.launch.saved(p.info.Launch)
 			}
 			ss.Panes = append(ss.Panes, sp)
 			p.mu.Unlock()
@@ -267,6 +272,10 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when string, resumeAgents
 	if h, err := os.ReadFile(d.historyPath(sp.ID)); err == nil && len(h) > 0 {
 		p.term.Feed(h)
 		p.term.Feed([]byte("\x1b[2m── restored · session ended " + when + " ──\x1b[0m\r\n"))
+	}
+	if sp.Launch != nil {
+		d.restoreLaunch(p, *sp.Launch)
+		return p
 	}
 	// The shell alone: what ran in it may not want to run again unasked.
 	// But an agent's conversation, which only waits for the user.

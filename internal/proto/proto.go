@@ -257,9 +257,12 @@ type Pane struct {
 	// Restored: the daemon restarted (as after a reboot) and this pane's
 	// shell was started again in its directory, under its old scrollback.
 	Restored bool `json:"restored,omitempty"`
-	Cols     int  `json:"cols"`
-	Rows     int  `json:"rows"`
-	PID      int  `json:"pid,omitempty"`
+	// Launch is set while the pane waits for its worktree, or when that
+	// failed; nil once its shell started. Message tells its progress.
+	Launch *Launch `json:"launch,omitempty"`
+	Cols   int     `json:"cols"`
+	Rows   int     `json:"rows"`
+	PID    int     `json:"pid,omitempty"`
 	// Inbox tells that a listener of its agent's (kero inbox: Claude
 	// Code's monitor, Pi's and OMP's extension) takes Kero's messages for
 	// it, which are typed into its prompt only without one.

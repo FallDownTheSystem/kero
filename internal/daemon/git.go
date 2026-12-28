@@ -156,7 +156,7 @@ func (g *gitFollow) look(now time.Time) {
 	for i := range panes {
 		p := panes[i].p
 		p.mu.Lock()
-		if !p.closed && p.info.Status != proto.Exited {
+		if !p.closed && p.info.Status != proto.Exited && p.info.Launch == nil {
 			panes[i].dir = p.info.WorkDir()
 			panes[i].working = p.info.Status == proto.Working
 		}

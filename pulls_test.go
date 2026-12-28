@@ -116,17 +116,18 @@ func TestPullsKeepList(t *testing.T) {
 	}
 }
 
-// A pull request's Review, from its menu, fetches its branch and starts the
-// repository's review agent in a session of a new worktree of it, marked
-// as the pull request's review, with the repository's prompt, filled in,
-// as its argument; the Review view lists the session, and goes to it.
+// A pull request's Review, from its menu, fetches its branch as its dialog
+// opens, and launches the repository's review agent in a session of a new
+// worktree of it, marked as the pull request's review, with the
+// repository's prompt, filled in, as its argument; the Review view lists
+// the session, and goes to it.
 func TestPullsReview(t *testing.T) {
 	a := testApp(t)
 	gitDemo(a)
 	noBrowser(t)
 	a.set.Reviews = map[string]settings.ReviewSetup{"me/demo": {Command: "codex --full-auto", Prompt: "/code-review {ticket} #{number} of {branch} by {author}"}}
 	fetches := make(chan proto.PRFetchParams, 2)
-	creates := make(chan proto.CreateParams, 2)
+	launches := make(chan proto.PRLaunchParams, 2)
 	sends := make(chan proto.SendParams, 4)
 	starts := make(chan proto.PRReviewParams, 2)
 	var mu sync.Mutex
@@ -149,11 +150,11 @@ func TestPullsReview(t *testing.T) {
 			json.Unmarshal(raw, &p)
 			fetches <- p
 			return proto.PRFetched{Branch: "review/pr-7", Base: "origin/fix", PushRemote: "origin", PushBranch: "fix"}, nil
-		case "create":
-			var p proto.CreateParams
+		case "pr.launch":
+			var p proto.PRLaunchParams
 			json.Unmarshal(raw, &p)
-			creates <- p
-			return proto.Session{ID: "s2", Project: "p1", Name: "#7", Review: p.Review,
+			launches <- p
+			return proto.Session{ID: "s2", Project: "p1", Name: "#7", Review: p.Create.Review,
 				Worktree: &proto.Worktree{Path: "/tmp/demo/.kero/worktrees/review-pr-7", Branch: "review/pr-7", Main: "/tmp/demo"},
 				Pane:     proto.Pane{Status: proto.Working, Progress: -1},
 				Panes:    []proto.Pane{{ID: "r1", Dir: "/tmp/demo-fix", Status: proto.Working, Progress: -1}}}, nil
@@ -191,31 +192,16 @@ func TestPullsReview(t *testing.T) {
 	}
 	tt.Frame()
 	shot(t, tt, "pulls-review")
+	if p := recv(t, tt, fetches, "pr.fetch as the dialog opened"); p.Number != 7 || p.Head != "fix" || p.Remote != "origin" || p.CrossRepo {
+		t.Errorf("fetched %+v", p)
+	}
 	if err := tt.Click("Start Review"); err != nil {
 		t.Fatalf("%v; texts %q", err, tt.Texts())
 	}
-	tt.Frame()
-	select {
-	case p := <-fetches:
-		if p.Number != 7 || p.Head != "fix" || p.Remote != "origin" || p.CrossRepo {
-			t.Errorf("fetched %+v", p)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("no pr.fetch")
-	}
-	var cp proto.CreateParams
-	for range 300 {
-		tt.Frame()
-		select {
-		case cp = <-creates:
-		default:
-			time.Sleep(10 * time.Millisecond)
-			continue
-		}
-		break
-	}
-	if cp.Worktree != "review/pr-7" || cp.Base != "origin/fix" || cp.PushRemote != "origin" || cp.PushBranch != "fix" || cp.Dir != "/tmp/demo" {
-		t.Fatalf("created %+v", cp)
+	lp := recv(t, tt, launches, "pr.launch")
+	cp := lp.Create
+	if cp.Dir != "/tmp/demo" || cp.Project != "p1" || lp.Fetch.Number != 7 || lp.Fetch.Head != "fix" || lp.Fetch.Remote != "origin" {
+		t.Fatalf("launched %+v", lp)
 	}
 	// The agent starts on the prompt, its last argument, and the session
 	// is the pull request's review.

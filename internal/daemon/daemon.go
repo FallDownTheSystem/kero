@@ -90,8 +90,14 @@ type Daemon struct {
 	// setups are the setups of worktrees kero made, by id, as the app
 	// shows them (worktree_setup.go); d.mu.
 	setups map[string]*worktreeSetup
-	prw    *prWatcher // the sessions' pull requests' watch (prwatch.go)
-	mail   mailbox    // the messages on their way to agents (deliver.go)
+	// launchMu keeps one review at a time picking its branch, which its
+	// session then claims, and making it (pr_launch.go); fetches are the pull requests'
+	// fetches, by ref (fetchPR), fetchMu's.
+	launchMu sync.Mutex
+	fetchMu  sync.Mutex
+	fetches  map[string]*refFetch
+	prw      *prWatcher // the sessions' pull requests' watch (prwatch.go)
+	mail     mailbox    // the messages on their way to agents (deliver.go)
 	// reports are what orchestrators hear of their children
 	// (orchestrator.go).
 	reports reports
@@ -268,6 +274,7 @@ func Run(opts Options) error {
 	<-d.quit
 	ln.Close()
 	d.net.close()
+	d.stopLaunches()
 	// Do not defer this: a panic or forced exit must leave the marker behind.
 	if err := os.Remove(runMarker); err != nil && !os.IsNotExist(err) {
 		lg.Printf("clearing daemon run marker: %v", err)

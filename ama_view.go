@@ -608,10 +608,6 @@ func (a *App) reviewFromAgent(h *host, args map[string]string) {
 				slug = r.Slug
 			}
 		}
-		var got proto.PRFetched
-		if err == nil {
-			err = cl.Call("pr.fetch", proto.PRFetchParams{Dir: dir, Remote: res.Remote, Number: n, Head: pr.Head, CrossRepo: pr.CrossRepo}, &got)
-		}
 		a.update(func() {
 			if err != nil {
 				a.toast(locales.PrsFetchFailed(err.Error()))
@@ -625,16 +621,18 @@ func (a *App) reviewFromAgent(h *host, args map[string]string) {
 			ticket := prTicket(pr)
 			prompt := strings.TrimSpace(fillReview(tpl, pr, ticket))
 			p := proto.CreateParams{Dir: dir, Name: reviewName(pr), Command: reviewArgs(setup.Command, prompt, pr, ticket),
-				Review: &proto.PRReviewRef{Slug: slug, Number: n}, Worktree: got.Branch, Base: got.Base, PushRemote: got.PushRemote, PushBranch: got.PushBranch}
-			a.createThen(h, p, "", false, func(ns proto.Session) {
+				Review: &proto.PRReviewRef{Slug: slug, Number: n}}
+			fp := proto.PRFetchParams{Dir: dir, Remote: res.Remote, Number: n, Head: pr.Head, CrossRepo: pr.CrossRepo}
+			a.launchReview(h, p, fp, nil, func(ns proto.Session) {
 				if len(ns.Panes) == 0 {
 					return
 				}
 				pane := ns.Panes[0].ID
-				var params any = proto.PRReviewParams{Op: "start", Pane: pane, Remote: res.Remote, Number: n, Agent: pane}
+				// Of dir's repository: the pane's own folder is still to come.
+				var params any = proto.PRReviewParams{Op: "start", Dir: dir, Remote: res.Remote, Number: n, Agent: pane}
 				method := "pr.review"
 				if guide {
-					params, method = proto.PRGuideParams{Op: "start", Pane: pane, Remote: res.Remote, Number: n, Agent: pane}, "pr.guide"
+					params, method = proto.PRGuideParams{Op: "start", Dir: dir, Remote: res.Remote, Number: n, Agent: pane}, "pr.guide"
 				}
 				go cl.Call(method, params, nil)
 				if guide {

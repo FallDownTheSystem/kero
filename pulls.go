@@ -760,6 +760,9 @@ type prReview struct {
 	// guide has the agent write the pull request's review guide
 	// (prguide.go), not its review.
 	guide bool
+	// fetched closes once the fetch made as the dialog opened ended, nil
+	// for none.
+	fetched chan struct{}
 }
 
 // reviewExisting is a review in the worktree of an earlier one, as
@@ -782,11 +785,65 @@ func (a *App) askReview(s *proto.Session, pane *proto.Pane, dir, remote, slug st
 		if ra.session != nil {
 			w.agent = ra.session.ID
 		}
-		if ra.path != "" {
+		if ra.path != "" && (ra.session == nil || ra.session.Launch == nil) {
 			w.worktree, w.where = ra.path, reviewExisting
 		}
 	}
 	a.prReview = w
+	// The pull request comes as the user reads the prompt: the launch
+	// takes what this fetched, or waits for it.
+	if cl := a.hostOf(pane.ID).cl; cl != nil && w.where == reviewWorktree && mode == reviewWorktree {
+		fp, done := w.fetchParams(), make(chan struct{})
+		w.fetched = done
+		go func() {
+			cl.Call("pr.fetch", fp, nil)
+			close(done)
+		}()
+	}
+}
+
+// fetchParams are of the fetch of the pull request w reviews.
+func (w *prReview) fetchParams() proto.PRFetchParams {
+	return proto.PRFetchParams{Pane: w.pane, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Head: w.pr.Head, CrossRepo: w.pr.CrossRepo}
+}
+
+// launchReview starts a review's session in a worktree of its own, p, of
+// the pull request fp names, then runs then. Its terminal opens at once,
+// and tells how the worktree behind it comes along (pr.launch). A kerod
+// older than that, as a host's may be, fetches first, once fetched, a
+// fetch asked for before, ended, then checks out, and only then has the
+// session.
+func (a *App) launchReview(h *host, p proto.CreateParams, fp proto.PRFetchParams, fetched <-chan struct{}, then func(proto.Session)) {
+	cl := h.cl
+	if cl == nil {
+		return
+	}
+	go func() {
+		var s proto.Session
+		err := cl.Call("pr.launch", proto.PRLaunchParams{Create: p, Fetch: fp}, &s)
+		old := err != nil && strings.Contains(err.Error(), "unknown method")
+		var got proto.PRFetched
+		if old {
+			a.update(func() { a.toast(locales.PrsFetching(fp.Number)) })
+			if fetched != nil {
+				<-fetched
+			}
+			err = cl.Call("pr.fetch", fp, &got)
+		}
+		a.update(func() {
+			switch {
+			case err != nil && old:
+				a.toast(locales.PrsFetchFailed(err.Error()))
+			case err != nil:
+				a.toast(err.Error())
+			case old:
+				p.Worktree, p.Base, p.PushRemote, p.PushBranch = got.Branch, got.Base, got.PushRemote, got.PushBranch
+				a.createThen(h, p, p.Project, false, then)
+			default:
+				a.created(h, s, p.Project, false, then)
+			}
+		})
+	}()
 }
 
 // prReviewView is the review's prompt, before it starts.
@@ -966,24 +1023,7 @@ func (a *App) startReview(w *prReview) {
 		a.createThen(h, p, s.Project, false, then)
 		return
 	}
-	cl := h.cl
-	if cl == nil {
-		return
-	}
-	fp := proto.PRFetchParams{Pane: pane.ID, Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Head: w.pr.Head, CrossRepo: w.pr.CrossRepo}
-	a.toast(locales.PrsFetching(w.pr.Number))
-	go func() {
-		var got proto.PRFetched
-		err := cl.Call("pr.fetch", fp, &got)
-		a.update(func() {
-			if err != nil {
-				a.toast(locales.PrsFetchFailed(err.Error()))
-				return
-			}
-			p.Worktree, p.Base, p.PushRemote, p.PushBranch = got.Branch, got.Base, got.PushRemote, got.PushBranch
-			a.createThen(h, p, s.Project, false, then)
-		})
-	}()
+	a.launchReview(h, p, w.fetchParams(), w.fetched, then)
 }
 
 // paneByID returns a pane of the state, nil for none.

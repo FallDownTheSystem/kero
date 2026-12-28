@@ -1547,19 +1547,24 @@ func (a *App) createThen(h *host, p proto.CreateParams, expand string, show bool
 				a.toast(err.Error())
 				return
 			}
-			if expand != "" {
-				delete(a.prefs.Collapsed, expand)
-			}
-			// The state with it may come after the answer.
-			a.addPending(h, s)
-			if show {
-				a.selectSession(s.ID)
-			}
-			if then != nil {
-				then(s)
-			}
+			a.created(h, s, expand, show, then)
 		})
 	}()
+}
+
+// created takes in a session h just created, as createThen says.
+func (a *App) created(h *host, s proto.Session, expand string, show bool, then func(s proto.Session)) {
+	if expand != "" {
+		delete(a.prefs.Collapsed, expand)
+	}
+	// The state with it may come after the answer.
+	a.addPending(h, s)
+	if show {
+		a.selectSession(s.ID)
+	}
+	if then != nil {
+		then(s)
+	}
 }
 
 // addPending puts a session just created into the state until its host's

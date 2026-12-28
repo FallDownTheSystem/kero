@@ -101,37 +101,60 @@ func (d *Daemon) setUpWorktree(main, path, branch string, fetch originFetch) {
 	if !subs && script == nil && loadErr == nil {
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	t := &worktreeSetup{script: script, ctx: ctx, cancel: cancel}
-	t.info = proto.WorktreeSetup{
-		ID: newID(), Path: path, Branch: branch, Main: main,
-		Phase: proto.SetupRunning, Started: time.Now().UnixMilli(),
-		Stages: []proto.SetupStage{
-			{ID: proto.SetupFetch, Status: proto.SetupSkipped},
-			{ID: proto.SetupCheckout, Status: proto.SetupDone},
-			{ID: proto.SetupSubmodules, Status: proto.SetupSkipped},
-			{ID: proto.SetupScript, Status: proto.SetupSkipped},
-			{ID: proto.SetupAgent, Status: proto.SetupPending},
-		},
-	}
-	if script != nil {
-		t.info.Script, t.info.Command = script.Name, script.Command
-		t.env = []string{
-			"KERO_PROJECT_ROOT=" + main, "KERO_WORKTREE_PATH=" + path, "KERO_WORKTREE_BRANCH=" + branch,
-			// As t3code tells its scripts.
-			"T3CODE_PROJECT_ROOT=" + main, "T3CODE_WORKTREE_PATH=" + path,
-		}
-		t.stage(proto.SetupScript, proto.SetupPending, "")
-	}
-	if loadErr != nil {
-		t.stage(proto.SetupScript, proto.SetupFailed, loadErr.Error())
-	}
+	t := newWorktreeSetup(main, path, branch)
+	t.stage(proto.SetupCheckout, proto.SetupDone, "")
+	t.setScript(script, loadErr)
 	switch {
 	case fetch.Err != nil:
 		t.stage(proto.SetupFetch, proto.SetupWarning, fetch.Err.Error())
 	case fetch.Ref != "":
 		t.stage(proto.SetupFetch, proto.SetupDone, fetch.Ref)
 	}
+	d.addSetup(t)
+	if subs {
+		d.updateSubmodules(t)
+	}
+	go d.runSetup(t)
+}
+
+// newWorktreeSetup is a setup of the worktree at path, its checkout and
+// agent still to come.
+func newWorktreeSetup(main, path, branch string) *worktreeSetup {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &worktreeSetup{ctx: ctx, cancel: cancel, info: proto.WorktreeSetup{
+		ID: newID(), Path: path, Branch: branch, Main: main,
+		Phase: proto.SetupRunning, Started: time.Now().UnixMilli(),
+		Stages: []proto.SetupStage{
+			{ID: proto.SetupFetch, Status: proto.SetupSkipped},
+			{ID: proto.SetupCheckout, Status: proto.SetupPending},
+			{ID: proto.SetupSubmodules, Status: proto.SetupSkipped},
+			{ID: proto.SetupScript, Status: proto.SetupSkipped},
+			{ID: proto.SetupAgent, Status: proto.SetupPending},
+		},
+	}}
+}
+
+// setScript gives t the script loadSetupScript found, or why it didn't;
+// d.mu is held, or t is t's alone.
+func (t *worktreeSetup) setScript(script *setupScript, err error) {
+	if err != nil {
+		t.stage(proto.SetupScript, proto.SetupFailed, err.Error())
+	}
+	if script == nil {
+		return
+	}
+	main, path := t.info.Main, t.info.Path
+	t.script, t.info.Script, t.info.Command = script, script.Name, script.Command
+	t.env = []string{
+		"KERO_PROJECT_ROOT=" + main, "KERO_WORKTREE_PATH=" + path, "KERO_WORKTREE_BRANCH=" + t.info.Branch,
+		// As t3code tells its scripts.
+		"T3CODE_PROJECT_ROOT=" + main, "T3CODE_WORKTREE_PATH=" + path,
+	}
+	t.stage(proto.SetupScript, proto.SetupPending, "")
+}
+
+// addSetup shows t to the apps.
+func (d *Daemon) addSetup(t *worktreeSetup) {
 	d.mu.Lock()
 	if d.setups == nil {
 		d.setups = map[string]*worktreeSetup{}
@@ -139,20 +162,21 @@ func (d *Daemon) setUpWorktree(main, path, branch string, fetch originFetch) {
 	d.setups[t.info.ID] = t
 	d.mu.Unlock()
 	d.changed()
-	if subs {
-		d.setStage(t, proto.SetupSubmodules, proto.SetupRunning, "")
-		err := git.UpdateSubmodules(ctx, path)
-		switch {
-		case ctx.Err() != nil:
-			d.setStage(t, proto.SetupSubmodules, proto.SetupSkipped, proto.SetupCancelled)
-		case err != nil:
-			d.log.Printf("submodules of %s: %v", path, err)
-			d.setStage(t, proto.SetupSubmodules, proto.SetupWarning, err.Error())
-		default:
-			d.setStage(t, proto.SetupSubmodules, proto.SetupDone, "")
-		}
+}
+
+// updateSubmodules checks out the submodules of t's worktree.
+func (d *Daemon) updateSubmodules(t *worktreeSetup) {
+	d.setStage(t, proto.SetupSubmodules, proto.SetupRunning, "")
+	err := git.UpdateSubmodules(t.ctx, t.info.Path)
+	switch {
+	case t.ctx.Err() != nil:
+		d.setStage(t, proto.SetupSubmodules, proto.SetupSkipped, proto.SetupCancelled)
+	case err != nil:
+		d.log.Printf("submodules of %s: %v", t.info.Path, err)
+		d.setStage(t, proto.SetupSubmodules, proto.SetupWarning, err.Error())
+	default:
+		d.setStage(t, proto.SetupSubmodules, proto.SetupDone, "")
 	}
-	go d.runSetup(t)
 }
 
 // stage sets a stage of t; d.mu is held, or t is t's alone.

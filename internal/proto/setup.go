@@ -55,5 +55,16 @@ type SetupStage struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// Launch is a terminal pane that shows before its shell can start, while
+// kerod readies the worktree it is to work in (pr.launch), or that failed
+// to: Phase is SetupRunning or SetupFailed, Stage the one of the
+// worktree's setup it is at, or failed at, and Error why. A restart of
+// the pane runs a failed one again.
+type Launch struct {
+	Phase string `json:"phase"`
+	Stage string `json:"stage"`
+	Error string `json:"error,omitempty"`
+}
+
 // Running tells that the setup goes on, which cancelling stops.
 func (s WorktreeSetup) Running() bool { return s.Phase == SetupRunning }

@@ -130,6 +130,16 @@ type (
 		PushBranch string `json:"pushBranch,omitempty"`
 	}
 
+	// PRLaunchParams start a review in a worktree of its own (pr.launch):
+	// the session Create makes, at once, its pane's Launch set while kerod
+	// fetches the pull request of Fetch and checks it out behind it. The
+	// Worktree, Base and push target of Create, and the repository of
+	// Fetch, are kerod's to fill in: Create's Dir names it.
+	PRLaunchParams struct {
+		Create CreateParams  `json:"create"`
+		Fetch  PRFetchParams `json:"fetch"`
+	}
+
 	// PRCheckoutParams check an open pull request out (pr.checkout) on a
 	// branch of its own name, Head, or pr-<number> of another repository's
 	// (CrossRepo): in Pane's worktree when Here, which refuses one with

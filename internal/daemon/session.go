@@ -103,7 +103,9 @@ type pane struct {
 	// end its shell will tell (OSC 133;D, see shellArgs).
 	awaiting bool
 	closed   bool
-	changed  chan struct{} // closed and replaced on every status change
+	// launch is what info.Launch is of (pr_launch.go), nil without.
+	launch  *launch
+	changed chan struct{} // closed and replaced on every status change
 	// framing tells that frames for the clients are due, after output.
 	framing bool
 }
@@ -969,6 +971,10 @@ func (s *pane) exited(proc *ptyProc) {
 // restart starts a shell again in a session that exited.
 func (s *pane) restart() error {
 	s.mu.Lock()
+	if s.launch != nil {
+		s.mu.Unlock()
+		return s.d.relaunchReview(s)
+	}
 	if s.proc != nil || s.term == nil {
 		s.mu.Unlock()
 		return fmt.Errorf("session %s is running", s.info.ID)
@@ -994,6 +1000,9 @@ func (s *pane) close() {
 		return
 	}
 	s.closed = true
+	if s.launch != nil {
+		s.launch.cancel()
+	}
 	s.d.noteEnded(s)
 	close(s.changed) // wakes those waiting on it
 	s.changed = make(chan struct{})

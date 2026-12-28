@@ -437,11 +437,19 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		return proto.Session{}, err
 	}
 	s.panes, s.focus = []*pane{pn}, pn.info.ID
+	info := d.addSession(s, p.After)
+	d.log.Printf("session %s created in %s", s.id, dir)
+	return info, nil
+}
+
+// addSession puts s, with its first pane, among the sessions: after the
+// session after names, when it isn't "".
+func (d *Daemon) addSession(s *session, after string) proto.Session {
 	d.mu.Lock()
 	i := len(d.sessions)
-	if p.After != "" {
-		if after := d.findSessionLocked(p.After); after != nil {
-			i = slices.Index(d.sessions, after) + 1
+	if after != "" {
+		if at := d.findSessionLocked(after); at != nil {
+			i = slices.Index(d.sessions, at) + 1
 		}
 	}
 	// A child after its orchestrator's last, as the sidebar shows them.
@@ -454,12 +462,13 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 	}
 	d.sessions = slices.Insert(d.sessions, i, s)
 	d.projectMembershipChangedLocked("", s.project)
-	d.panes[pn.info.ID] = pn
+	for _, pn := range s.panes {
+		d.panes[pn.info.ID] = pn
+	}
 	info := d.sessionInfo(s)
 	d.mu.Unlock()
 	d.changed()
-	d.log.Printf("session %s created in %s", s.id, dir)
-	return info, nil
+	return info
 }
 
 // split starts a pane beside another, in its session; or, for a file or
