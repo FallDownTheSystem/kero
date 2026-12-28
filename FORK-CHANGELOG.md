@@ -5,6 +5,39 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.18
+
+Antigravity CLI (`agy`), Google's agent, works in Kero as Claude Code and
+Codex do. Set it up once with `kero skill setup --agent agy`, or in
+**Settings › Agents**:
+
+- Kero knows it by name and icon, and tells when it works, waits for a
+  permission or an answer, and is done
+- It learns which session and pane it is in, and the Kero skill
+- Its conversation resumes after a restart, from History and with
+  `kero resume`. `resume-command-agy` changes the command
+- It can be an orchestrator, a child, Ama or a pull request's reviewer,
+  started on its prompt. An orchestrator hears of an `agy` child's turn
+  as it ends, with its reply
+- A message for it goes in as its turn ends, and it goes on with it. One
+  that comes while it is at its prompt is typed there
+- Its builds and tests take turns with the other agents' (`heavy-slots`)
+- Conversation search doesn't cover it
+
+Fixes:
+
+- OpenCode starts on the prompt of a review of a pull request
+- On Windows, an agent's hook that called Kero as it started could be
+  taken for another pane's, so that a conversation showed in the wrong one
+- A turn's end is told of the pane the agent runs in when two panes have
+  the same conversation open
+- A terminal attaches to the pane it names alone, not to one whose id
+  starts the same. Kero's own tests, run in a Kero pane, reached a pane of
+  yours that way and turned every pane's colors light
+
+The `agy` parts and the fixes need Kero's background service restarted
+after the update, which ends the programs in your panes.
+
 ## 2.1.36-fork.17
 
 Pull requests in the Review tab:
