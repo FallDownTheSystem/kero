@@ -5,6 +5,42 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.19
+
+Stacked pull requests, GitHub's stacks, in Kero:
+
+- The Review tab shows a stack as one group on a line that ends at its
+  base, newest on top. A click on its header folds it. Merged pull
+  requests, and those the filter leaves out, stay as thin lines
+- The header's button is what the stack needs next: **Update**,
+  **Merge N…**, **Link as Stack**, **Open N PRs…**, or **Ask Agent** after
+  a conflict. The rest is in its ⋯ menu
+- Start or grow a stack with **New Pull Request on Top…** and **New Branch
+  on Top…**, or with **Stacks on #N** in the New Pull Request form.
+  **Open N PRs…** opens the branches of a stack at once, from one form
+  with a title and a description each
+- **Update** brings the stack's branches onto each other and its base. It
+  uses GitHub's `gh stack`, which Kero offers to install, and keeps commits
+  that only GitHub has. It refuses a worktree with changes or with an
+  agent at work, and undoes everything on a conflict. Kero never updates a
+  stack by itself: a pull request's agent is told when it needs it
+- A stacked pull request's page lists its stack. Its merge dialog names
+  what merges and what stays open: all of it merges, or none
+- **Review Stack…** has one agent review the whole stack, with a draft on
+  each pull request. Your own review stays green when a pull request only
+  moved and its changes are the same
+- Agents have `kero pr stack`, `kero pr stack update`, `open` and `link`,
+  and `kero pr merge --with 41,42`
+- Stacks are for github.com, and for branches of the repository itself:
+  not for forks or GitHub Enterprise Server
+
+In the Review tab, **Review** is on a pull request's second line, and its
+chips are at the right, beside the dates. They go under them only where
+they don't fit.
+
+Stacks need Kero's background service restarted after the update, which
+ends the programs in your panes.
+
 ## 2.1.36-fork.18
 
 Antigravity CLI (`agy`), Google's agent, works in Kero as Claude Code and
