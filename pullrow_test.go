@@ -224,7 +224,7 @@ func TestPullRows(t *testing.T) {
 	tt.SetDark(false)
 	tt.Frame()
 	tt.Frame()
-	for _, want := range []string{"✓ 2 reviews", "You ✕", "You ✓", "Created 5h ago · Updated 1h ago", "codex", "Left 5 comments and a summary", "Reviewing", "Reading internal/lex/table.go",
+	for _, want := range []string{"✓ 2 reviews", "You ✕", "You ✓", "Created 5h ago\nUpdated 1h ago", "codex", "Left 5 comments and a summary", "Reviewing", "Reading internal/lex/table.go",
 		"Run the benchmarks too?", "Not in this list", "Try a streaming lexer", "2 reviews ready"} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q; texts %q", want, tt.Texts())
@@ -245,6 +245,38 @@ func TestPullRows(t *testing.T) {
 			t.Errorf("%q isn't above %q", order[i-1], order[i])
 		}
 	}
+	// The chips end at the right edge, beside the dates where they fit, on one
+	// line or two, else under them.
+	for _, tc := range []struct {
+		width  float32
+		beside bool
+	}{{0, false}, {420, true}, {540, true}} {
+		a.prefs.RightWidth = tc.width
+		tt.Frame()
+		tt.Frame()
+		mid := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+		find := func(ok func(string) bool) ui.Rect {
+			texts := tt.Texts()
+			i := slices.IndexFunc(texts, ok)
+			if i < 0 {
+				t.Fatalf("at %g: texts %q", tc.width, texts)
+			}
+			r, _ := tt.Find(texts[i])
+			return r
+		}
+		is := func(s string) func(string) bool { return func(x string) bool { return x == s } }
+		dates := find(func(s string) bool { return strings.HasPrefix(s, "Created") && strings.HasSuffix(s, "Updated 2d ago") })
+		you, count, line := find(is("You ✓")), find(is("✓ 3 reviews")), find(is("12m"))
+		if got := mid(you) < dates.Y+dates.H; got != tc.beside || mid(you) < dates.Y {
+			t.Errorf("at %g: You at %v, the dates at %v", tc.width, you, dates)
+		}
+		if d := line.X + line.W - (you.X + you.W) - chipPad; d < -1 || d > 1 || mid(count) != mid(you) {
+			t.Errorf("at %g: You ends at %g, the row at %g", tc.width, you.X+you.W+chipPad, line.X+line.W)
+		}
+	}
+	a.prefs.RightWidth = 0
+	tt.Frame()
+	tt.Frame()
 	// Two rows alone have nothing under way, and offer Review.
 	if texts := tt.Texts(); countText(texts[slices.Index(texts, "To Review")+1:], "Review") != 2*2 { // each its label and its text
 		t.Errorf("Review not on two rows; texts %q", texts)

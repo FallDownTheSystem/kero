@@ -401,7 +401,7 @@ func prDates(created, updated int64, now time.Time) (short, full []string) {
 }
 
 // pullRow is a pull request: its number and title; its author, its
-// branches and its chips; its dates; then its review in Kero, the agents
+// branches and Review; its dates and its chips; then its review in Kero, the agents
 // at it and its draft's comments. A click opens its page, or the comments
 // of a review that is ready, which marks the row.
 func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, it pullsItem, width float32) {
@@ -480,12 +480,14 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 				if row.Hovered() {
 					iconButton(c, "open", linkIcon, locales.PrsOpen(), pal, func() { openURL(pr.URL) })
 				}
-				if it.listed && len(rv.agents) == 0 && rv.mark == draftNone {
-					a.reviewButton(c, pal, it.dir, launch)
-				}
 			})
 			if it.listed {
-				a.pullMeta(c, pal, pr, res.Viewer, width-pullRowInset)
+				a.pullMeta(c, pal, pr, res.Viewer, width-pullRowInset, func() {
+					if len(rv.agents) == 0 && rv.mark == draftNone {
+						// Taller than the line, it reaches into the gaps around it.
+						ui.Box(c.Key("review")).Margin(-3, 0).Shrink(0).Children(func() { a.reviewButton(c, pal, it.dir, launch) })
+					}
+				})
 			}
 			for _, ra := range rv.agents {
 				a.agentLine(c, pal, s, pane, it, ra)
@@ -497,46 +499,57 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 	})
 }
 
-// pullMeta is a pull request's author and branches, with its chips beside
-// them where room has them whole, else on lines of their own, and then its
-// dates, one under the other where they don't fit.
-func (a *App) pullMeta(c *ui.Context, pal *palette, pr proto.PullRequest, viewer string, room float32) {
+// pullMeta is a pull request's author and branches, with its actions at
+// their right, then its dates with its chips at their right: the dates one
+// under the other where room hasn't both whole on a line, and the chips
+// under the dates where it hasn't them beside those either.
+func (a *App) pullMeta(c *ui.Context, pal *palette, pr proto.PullRequest, viewer string, room float32, actions func()) {
 	added, removed, _ := a.diffColors(c, pal)
 	chips := prChips(pr, viewer, chipColors{ok: added, bad: removed, wait: pal.attention, muted: pal.textMuted, faint: pal.textFaint})
 	head := pr.Head
 	if pr.CrossRepo && pr.HeadOwner != "" {
 		head = pr.HeadOwner + ":" + pr.Head
 	}
-	meta := pr.Author + " · " + head + " → " + pr.Base
+	ui.Row(c.Key("meta")).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, pr.Author+" · "+head+" → "+pr.Base).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+		actions()
+	})
 	measure := func(s string, size float32, weight int) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: size, Weight: weight})
 		return w
 	}
-	need := measure(meta, 11.5, 0)
-	for _, ch := range chips {
-		need += chipGap + 2*chipPad + measure(ch.text, 11, ch.weight()) + float32(len(ch.icons)*(chipIconX+chipIcon))
-	}
-	line := func() {
-		ui.Text(c, meta).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+	short, full := prDates(pr.Created, pr.Updated, c.Now())
+	dates, stacked := strings.Join(short, " · "), strings.Join(short, "\n")
+	wide, narrow := measure(dates, 11.5, 0), float32(0)
+	for _, d := range short {
+		narrow = max(narrow, measure(d, 11.5, 0))
 	}
 	// Half a pixel for each piece the layout may round up.
-	if need+float32(len(chips)+1)/2 <= room {
-		ui.Row(c.Key("meta")).Gap(chipGap).AlignItems(ui.Center).Children(func() {
+	beside := float32(len(chips)+1) / 2
+	for _, ch := range chips {
+		beside += chipGap + 2*chipPad + measure(ch.text, 11, ch.weight()) + float32(len(ch.icons)*(chipIconX+chipIcon))
+	}
+	fits := wide+beside <= room
+	if !fits && narrow+beside <= room {
+		dates, fits = stacked, true
+	} else if wide+1 > room {
+		dates = stacked
+	}
+	line := func() {
+		ui.Text(c, dates).FontSize(11.5).TextColor(pal.textFaint).Tooltip(strings.Join(full, "\n")).Shrink(0)
+	}
+	if fits {
+		ui.Row(c.Key("dates")).Gap(chipGap).AlignItems(ui.Center).Children(func() {
 			line()
+			ui.Spacer(c)
 			pullChips(c, chips)
 		})
-	} else {
-		ui.Row(c.Key("meta")).Children(line)
-		if len(chips) > 0 {
-			ui.Row(c.Key("chips")).GapX(chipGap).GapY(4).AlignItems(ui.Center).Wrap().Children(func() { pullChips(c, chips) })
-		}
+		return
 	}
-	short, full := prDates(pr.Created, pr.Updated, c.Now())
-	dates := strings.Join(short, " · ")
-	if measure(dates, 11.5, 0)+1 > room {
-		dates = strings.Join(short, "\n")
+	ui.Row(c.Key("dates")).Children(line)
+	if len(chips) > 0 {
+		ui.Row(c.Key("chips")).GapX(chipGap).GapY(4).AlignItems(ui.Center).Justify(ui.End).Wrap().Children(func() { pullChips(c, chips) })
 	}
-	ui.Text(c, dates).FontSize(11.5).TextColor(pal.textFaint).Tooltip(strings.Join(full, "\n"))
 }
 
 func pullChips(c *ui.Context, chips []prChip) {
