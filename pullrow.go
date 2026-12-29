@@ -34,6 +34,14 @@ type pullsItem struct {
 	note   string
 	failed bool // the note is of a refresh that failed, over the list kept
 	busy   bool
+	// stack is the stack a line is of (stack_view.go): with pr its pull
+	// request's row, else what part says.
+	stack *stackGroup
+	part  stackPart
+	layer *proto.PRLayer
+	top   bool // nothing of the stack is above it
+	// inside are the rows of a stack folded to its header.
+	inside []pullsItem
 }
 
 // draftMark is how a draft review stands, for the list: ready for the
@@ -122,12 +130,33 @@ func (a *App) pullsItems(h *host, dirs []string) []pullsItem {
 			items = append(items, pullsItem{dir: dir, l: l, note: res.Error})
 		case l.err != "":
 			items = append(items, pullsItem{dir: dir, l: l, note: l.err, failed: true})
-		case len(res.PRs) == 0:
+		case len(res.PRs) == 0 && !slices.ContainsFunc(res.Stacks, a.branchStack):
 			items = append(items, pullsItem{dir: dir, l: l, note: locales.PrsNone()})
 		}
 		reviews := a.rowReviews(h, dir, pullsSlug(res))
+		// A stack shows where the first of its pull requests would, and one of
+		// branches alone, which someone works on, above the list.
+		in := map[int]int{}
+		for i := range res.Stacks {
+			if a.branchStack(res.Stacks[i]) {
+				items = append(items, a.stackItems(h, dir, l, i, reviews)...)
+			}
+			for _, la := range res.Stacks[i].Layers {
+				if la.Number != 0 {
+					in[la.Number] = i
+				}
+			}
+		}
+		shown := map[int]bool{}
 		for i := range res.PRs {
 			pr := &res.PRs[i]
+			if at, ok := in[pr.Number]; ok {
+				if !shown[at] {
+					shown[at] = true
+					items = append(items, a.stackItems(h, dir, l, at, reviews)...)
+				}
+				continue
+			}
 			items = append(items, pullsItem{dir: dir, l: l, pr: pr, listed: true, review: reviews[pr.Number]})
 			delete(reviews, pr.Number)
 		}
@@ -186,6 +215,8 @@ func (a *App) pullsList(c *ui.Context, pal *palette, s *proto.Session, pane *pro
 	ls.Key = func(i int) any {
 		it := items[i]
 		switch {
+		case it.part != stackRow:
+			return it.key()
 		case it.head:
 			return "head\x00" + it.dir
 		case it.others > 0:
@@ -198,6 +229,10 @@ func (a *App) pullsList(c *ui.Context, pal *palette, s *proto.Session, pane *pro
 	ui.List(c.Key("prs"), ls, len(items), func(i int) {
 		it := items[i]
 		switch {
+		case it.part == stackHead:
+			a.stackHeader(c, pal, s, pane, it, width)
+		case it.part != stackRow:
+			a.stackLine(c, pal, pane, it)
 		case it.head:
 			a.sectionHeader(c, pal, s, a.hostOf(pane.ID), it.dir, it.l)
 		case it.others > 0:
@@ -240,7 +275,7 @@ func (a *App) openReview(pane *proto.Pane, it pullsItem) {
 func (a *App) reviewsReady(c *ui.Context, pal *palette, s *proto.Session, pane *proto.Pane, items []pullsItem) {
 	var ready []pullsItem
 	next := 0
-	for _, it := range items {
+	for _, it := range bottomUp(items) {
 		if it.pr == nil || it.review.mark != draftReady {
 			continue
 		}
@@ -416,9 +451,14 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 	case ready:
 		row.Background(pal.accent.Alpha(0.07))
 	}
-	if ready {
+	if ready || it.stack != nil {
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + 6, W: 3, H: r.H - 12}, pal.accent, 1.5)
+			if ready {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y + 6, W: 3, H: r.H - 12}, pal.accent, 1.5)
+			}
+			if it.stack != nil {
+				stackRail(p, r, pal, it.top, 8, 26)
+			}
 		})
 	}
 	page := func() { a.openPRPage(pane, it.dir, res.Remote, slug, pr) }
@@ -440,7 +480,13 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 		if it.listed {
 			m.Separator()
 			reviewItems(m, it.dir, launch)
-			a.pullRowActions(m, pane, it.dir, res.Remote, slug, pr)
+			a.pullRowActions(m, pane, it.dir, res.Remote, slug, pr, it.stack != nil && it.stack.st.Number != 0)
+			if on := a.onTopOf(s, pane, it); on != nil {
+				m.Separator()
+				if m.Item(locales.PrsStackNewTop()).Chosen() {
+					on()
+				}
+			}
 			m.Separator()
 			checkoutItems(m, a.hostOf(pane.ID), it.dir, func(here bool) { a.checkoutPR(s, pane, it.dir, res.Remote, pr, here) })
 		} else if m.Item(locales.PrsOpenPage()).Chosen() {
@@ -482,7 +528,7 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 				}
 			})
 			if it.listed {
-				a.pullMeta(c, pal, pr, res.Viewer, width-pullRowInset, func() {
+				a.pullMeta(c, pal, pr, res.Viewer, it.stack != nil, width-pullRowInset, func() {
 					if len(rv.agents) == 0 && rv.mark == draftNone {
 						// Taller than the line, it reaches into the gaps around it.
 						ui.Box(c.Key("review")).Margin(-3, 0).Shrink(0).Children(func() { a.reviewButton(c, pal, it.dir, launch) })
@@ -503,15 +549,19 @@ func (a *App) pullRow(c *ui.Context, pal *palette, s *proto.Session, pane *proto
 // their right, then its dates with its chips at their right: the dates one
 // under the other where room hasn't both whole on a line, and the chips
 // under the dates where it hasn't them beside those either.
-func (a *App) pullMeta(c *ui.Context, pal *palette, pr proto.PullRequest, viewer string, room float32, actions func()) {
+func (a *App) pullMeta(c *ui.Context, pal *palette, pr proto.PullRequest, viewer string, inStack bool, room float32, actions func()) {
 	added, removed, _ := a.diffColors(c, pal)
 	chips := prChips(pr, viewer, chipColors{ok: added, bad: removed, wait: pal.attention, muted: pal.textMuted, faint: pal.textFaint})
 	head := pr.Head
 	if pr.CrossRepo && pr.HeadOwner != "" {
 		head = pr.HeadOwner + ":" + pr.Head
 	}
+	// A stack's line shows what it goes into.
+	if !inStack {
+		head += " → " + pr.Base
+	}
 	ui.Row(c.Key("meta")).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, pr.Author+" · "+head+" → "+pr.Base).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+		ui.Text(c, pr.Author+" · "+head).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		actions()
 	})
 	measure := func(s string, size float32, weight int) float32 {

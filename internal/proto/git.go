@@ -38,7 +38,7 @@ type (
 	//	resolve             Path, Mode: ours or theirs
 	//	reset               Rev, Mode: soft, mixed or hard
 	//	switch              Name, Remote, Rev (the commit it is to be at, or "")
-	//	createBranch        Name, Rev ("" HEAD), Checkout
+	//	createBranch        Name, Rev ("" HEAD), Checkout, StackOn (the branch it is stacked on, or "")
 	//	deleteBranch        Name, Force
 	//	renameBranch        Name, To
 	//	stash               Message, IncludeUntracked, Staged, Paths (all when none)
@@ -80,6 +80,7 @@ type (
 		Remote   bool   `json:"remote,omitempty"`
 		Checkout bool   `json:"checkout,omitempty"`
 		Force    bool   `json:"force,omitempty"`
+		StackOn  string `json:"stackOn,omitempty"`
 
 		Autostash bool `json:"autostash,omitempty"`
 		// Steps and Backup are an interactive rebase's.

@@ -106,7 +106,7 @@ func TestReviewers(t *testing.T) {
 		review("fay", "DISMISSED", "h2"),
 		review("gus", "APPROVED", ""),
 	})
-	want := []Reviewer{{"bob", "APPROVED", true}, {"cho", "APPROVED", false}, {"eve", "COMMENTED", false}, {"fay", "DISMISSED", false}, {"gus", "APPROVED", false}}
+	want := []Reviewer{{"bob", "APPROVED", true, "h1"}, {"cho", "APPROVED", false, "h2"}, {"eve", "COMMENTED", false, "h2"}, {"fay", "DISMISSED", false, "h2"}, {"gus", "APPROVED", false, ""}}
 	if !slices.Equal(got, want) {
 		t.Errorf("reviewers %+v, want %+v", got, want)
 	}

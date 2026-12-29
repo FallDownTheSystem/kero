@@ -941,6 +941,41 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		return d.prCreate(p)
 
+	case "pr.stack":
+		var p proto.PRStackParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.prStack(p)
+
+	case "pr.stack.update":
+		var p proto.PRStackUpdateParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.prStackUpdate(p)
+
+	case "pr.stack.link":
+		var p proto.PRStackLinkParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return true, d.prStackLink(p)
+
+	case "pr.stack.draft":
+		var p proto.PRStackDraftParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.prStackDraft(p)
+
+	case "pr.stack.open":
+		var p proto.PRStackOpenParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.prStackOpen(p)
+
 	case "pr.fetch":
 		var p proto.PRFetchParams
 		if err := decode(&p); err != nil {

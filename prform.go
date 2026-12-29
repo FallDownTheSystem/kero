@@ -24,7 +24,7 @@ import (
 func (a *App) openPRForm(pane *proto.Pane) {
 	f := &prForm{pane: pane.ID, root: pane.Git.Root, files: map[string]*sideFile{}}
 	a.side.pulls.form = f
-	a.side.pulls.page = nil
+	a.side.pulls.page, a.side.pulls.open = nil, nil
 	a.openPRView(pane.ID)
 	a.fetchDraft(f)
 }
@@ -103,6 +103,8 @@ func (a *App) prFormView(c *ui.Context, pal *palette, s *proto.Session, pane *pr
 			}
 			if e := d.Existing; e != nil {
 				a.prExisting(c, pal, e)
+			} else if d.StacksOn > 0 {
+				ui.Text(c.Key("stacks-on"), locales.PrsStacksOn(d.StacksOn)).FontSize(12).TextColor(pal.accent).LineHeight(1.35)
 			}
 			a.prFields(c, pal, pane, f, d)
 			a.prCommits(c, pal, d)
@@ -344,23 +346,7 @@ func (a *App) prFields(c *ui.Context, pal *palette, pane *proto.Pane, f *prForm,
 // prWriteButton has an agent write the title and the description, or
 // stops it while it writes.
 func (a *App) prWriteButton(c *ui.Context, pal *palette, pane *proto.Pane, f *prForm, d *proto.PRDraft) {
-	b := ui.ButtonBase(c.Key("write")).Size(26, 26).Margin(0, 3, 0, 0).Radius(6).Center().Shrink(0).TextColor(pal.textMuted)
-	if f.writing != "" {
-		b.Label(locales.GitStopWriting()).Tooltip(locales.GitStopWriting())
-	} else {
-		b.Label(locales.PrsWrite()).Tooltip(locales.PrsWriteTip())
-	}
-	if b.Hovered() || b.Pressed() {
-		b.Background(pal.rowHover).TextColor(pal.text)
-	}
-	b.Children(func() {
-		if f.writing != "" {
-			ui.Spinner(c).Size(13, 13)
-		} else {
-			ui.Icon(c, sparklesIcon).Size(14, 14)
-		}
-	})
-	if !b.Clicked() {
+	if _, clicked := writeButton(c, pal, f.writing != ""); !clicked {
 		return
 	}
 	cl := a.hostOf(f.pane).cl
@@ -393,6 +379,27 @@ func (a *App) prWriteButton(c *ui.Context, pal *palette, pane *proto.Pane, f *pr
 			f.title, f.body = res.Title, res.Body
 		})
 	}()
+}
+
+// writeButton is the button of prWriteButton, a spinner while writing.
+func writeButton(c *ui.Context, pal *palette, writing bool) (b ui.Element, clicked bool) {
+	b = ui.ButtonBase(c.Key("write")).Size(26, 26).Margin(0, 3, 0, 0).Radius(6).Center().Shrink(0).TextColor(pal.textMuted)
+	if writing {
+		b.Label(locales.GitStopWriting()).Tooltip(locales.GitStopWriting())
+	} else {
+		b.Label(locales.PrsWrite()).Tooltip(locales.PrsWriteTip())
+	}
+	if b.Hovered() || b.Pressed() {
+		b.Background(pal.rowHover).TextColor(pal.text)
+	}
+	b.Children(func() {
+		if writing {
+			ui.Spinner(c).Size(13, 13)
+		} else {
+			ui.Icon(c, sparklesIcon).Size(14, 14)
+		}
+	})
+	return b, b.Clicked()
 }
 
 // prCommits are the commits the pull request brings, the newest first.
@@ -546,7 +553,11 @@ func (a *App) createPR(pane *proto.Pane, f *prForm, draft, show bool) {
 				if show {
 					return
 				}
-				a.toast(locales.PrsCreated())
+				if res.Note != "" {
+					a.toast(locales.PrsStackNotLinked(res.Note))
+				} else {
+					a.toast(locales.PrsCreated())
+				}
 				if a.side.pulls.form == f {
 					a.side.pulls.form = nil
 				}

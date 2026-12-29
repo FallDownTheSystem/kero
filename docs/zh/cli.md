@@ -306,6 +306,16 @@ kero pr checkout 123                       # 在这里检出它的分支，工�
 kero pr checkout 123 --worktree -- claude  # 在专属工作树中新建会话，并输出其 id
 ```
 
+堆叠的拉取请求（[堆叠](./pull-requests.md#stacks)）：
+
+```sh
+kero pr stack 42                       # 它所在的堆叠、各自的状态以及需要做什么
+kero pr stack update 42                # 把每个分支放回其下方分支之上并推送；--trunk、--keep、--continue、--abort
+kero pr stack open parser printer      # 为层层相叠的分支创建草稿拉取请求；--on 41 叠在某个之上
+kero pr stack link 41 42               # 把彼此相连的打开的拉取请求组成堆叠
+kero pr merge 43 --with 41,42          # 合并一个会连同其下方的一起合并，用 --with 指明
+```
+
 如果已有工作树包含该拉取请求，就直接使用它：`kero pr checkout` 会告诉你位置，带 `--worktree` 时输出在那里工作的会话，没有就在那里启动一个。
 
 ## 配置与设置

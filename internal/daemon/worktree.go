@@ -109,6 +109,16 @@ func (d *Daemon) addWorktree(dir string, p proto.CreateParams) (*proto.Worktree,
 			d.log.Printf("pushing %s to %s/%s: %v", branch, p.PushRemote, p.PushBranch, err)
 		}
 	}
+	if p.StackOn != "" {
+		// From a remote's branch git has it follow that one, which it is on
+		// top of, and never pushes to; one of a local branch follows none.
+		if !untrack {
+			r.UnsetUpstream(ctx, branch)
+		}
+		if err := r.SetStackOn(ctx, branch, p.StackOn); err != nil {
+			d.log.Printf("stacking %s on %s: %v", branch, p.StackOn, err)
+		}
+	}
 	d.copyIncluded(ctx, r, path)
 	d.setUpWorktree(main, path, branch, fetch)
 	return &proto.Worktree{Path: path, Branch: branch, Base: from, Main: main}, nil

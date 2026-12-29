@@ -74,3 +74,37 @@ again, naming the action, for the next. Pass --head with the commit you checked,
 that a merge refuses commits pushed since. A worktree that has the pull
 request already is used as it is: kero pr checkout says where, rather
 than check it out twice.
+
+## Stacked pull requests
+
+A stack is several pull requests, each into the branch of the one below,
+the lowest into main, which GitHub merges from the bottom up. Split work
+into one when the user asks, or offer it when a change has parts that
+review better apart and build on one another; not for parts that stand
+alone, which are pull requests of their own. Work in one worktree:
+
+    git switch -c parser               # the lowest: commit its part
+    git switch -c printer              # the next, from it, and so on
+    kero pr stack open parser printer  # push them, open a stack of drafts
+    kero pr stack open cli --on 42     # one more, on top of #42
+    kero pr stack                      # each one, and what the stack needs
+
+Each is titled by its first commit: write the rest with gh pr edit. Mark
+them ready when the user says so. To change a lower one, commit on its
+branch, then:
+
+    kero pr stack update               # the ones above follow; all pushed
+    kero pr stack update --trunk       # and the lowest onto the newest main
+
+Run it too when "Kero PR watch:" says the stack needs it, as after a
+merge. It takes your work committed. A conflict undoes all of it; to
+resolve one, --keep leaves it in a worktree whose folder it prints:
+resolve it there, git add the files, then kero pr stack update
+--continue, or --abort. Don't run gh stack sync, push or submit, which can
+replace commits that only GitHub has, nor kero pr update-branch, whose
+merge commit keeps a stack from merging.
+
+Merging one merges every open one below it, so kero pr merge refuses
+until you name them. Ask the user for all of them by number first:
+
+    kero pr merge 43 --with 41,42

@@ -116,6 +116,7 @@ Work with pull requests: write a [review guide](./pull-requests.md#review-guides
 kero pr guide stop src/queue.go:10-42 --title "The new queue" "Why it exists."
 kero pr status                  # the linked pull request: checks, conflicts
 kero pr update-branch --rebase
+kero pr stack update             # a stack: each branch back on the one below
 kero pr merge --squash          # only when you ask: a merge can't be undone
 kero pr checkout 123 --worktree -- claude
 ```

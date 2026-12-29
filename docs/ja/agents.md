@@ -120,6 +120,7 @@ kero worktree handoff --main
 kero pr guide stop src/queue.go:10-42 --title "The new queue" "Why it exists."
 kero pr status                  # リンクされたプルリクエスト: チェック、コンフリクト
 kero pr update-branch --rebase
+kero pr stack update             # スタック: 各ブランチを下のブランチの上に戻す
 kero pr merge --squash          # 頼まれたときだけ: マージは取り消せません
 kero pr checkout 123 --worktree -- claude
 ```

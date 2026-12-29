@@ -39,7 +39,7 @@ func TestParseDetail(t *testing.T) {
 	if len(d.Reviews) != 1 || d.Reviews[0].Author != "cid" || d.Reviews[0].State != "CHANGES_REQUESTED" {
 		t.Errorf("reviews %+v", d.Reviews)
 	}
-	if d.Created.Format("2006-01-02") != "2026-10-25" || !slices.Equal(d.Reviewers, []Reviewer{{"cid", "CHANGES_REQUESTED", true}}) {
+	if d.Created.Format("2006-01-02") != "2026-10-25" || !slices.Equal(d.Reviewers, []Reviewer{{Login: "cid", State: "CHANGES_REQUESTED", Outdated: true, Commit: d.Reviewers[0].Commit}}) {
 		t.Errorf("created %v, reviewers %+v", d.Created, d.Reviewers)
 	}
 	if len(d.Comments) != 1 || d.Comments[0].Author != "dee" || d.Comments[0].Body != "hi" {

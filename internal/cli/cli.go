@@ -306,7 +306,9 @@ Usage:
                                 merge it on GitHub, by the repository's
                                 default method unless given one; --auto
                                 once its requirements are met, or
-                                --disable-auto; --head <sha> only at it
+                                --disable-auto; --head <sha> only at it;
+                                of a stack, --with <n,…>: those below it,
+                                which merge with it
   kero pr ready|draft|close|reopen [<number>]
                                 mark it ready for review, make it a draft
                                 again, close or reopen it
@@ -320,6 +322,23 @@ Usage:
                                 session in a worktree of its own (one that
                                 has it already, and its session); prints
                                 the session's id
+  kero pr stack [<number>] [--json]
+                                the stack it is in: each pull request, how
+                                it stands, and what the stack needs
+  kero pr stack update [<number>] [--trunk] [--keep]
+                                put each branch back on the one below, the
+                                lowest on the base's newest with --trunk,
+                                and push them together. A conflict undoes
+                                it all; --keep leaves it to resolve, then
+                                --continue, or --abort. --install: gh's
+                                stack extension, which it takes
+  kero pr stack open <branch>… [--on <number>|--base <branch>] [--ready]
+                                push branches that build on one another,
+                                the lowest first, and open them as a stack
+                                of drafts, or not with --ready
+  kero pr stack link <number> <number>…
+                                make a stack of open pull requests that go
+                                into one another, the lowest first
       (these take the session's linked pull request without a number,
       act as the user signed in to gh, and --remote <name> as kero pr)
   kero report <state> [message] [--kind k] [--progress n] [--app a] [--id i]

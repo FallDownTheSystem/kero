@@ -111,6 +111,16 @@ func (d *Daemon) prList(p proto.PRListParams) (proto.PRList, error) {
 		return proto.PRList{}, err
 	}
 	res := proto.PRList{Repos: repos, Remote: remote, PRs: []proto.PullRequest{}}
+	// The stacks beside it, which the list does without when GitHub doesn't
+	// answer.
+	stacked := make(chan []proto.PRStack, 1)
+	go func() {
+		stacks, err := d.stacksFor(ctx, r, remote, byName[remote])
+		if err != nil {
+			d.log.Printf("the stacks of %s: %v", byName[remote].Slug(), err)
+		}
+		stacked <- stacks
+	}()
 	prs, err := github.List(ctx, r.Root, byName[remote], p.Filter, 100)
 	if err != nil {
 		res.Error = err.Error()
@@ -119,6 +129,8 @@ func (d *Daemon) prList(p proto.PRListParams) (proto.PRList, error) {
 	if p.Viewer {
 		res.Viewer = d.prw.viewer(ctx, r.Root, byName[remote])
 	}
+	res.Stacks = <-stacked
+	d.movedOnly(ctx, r, remote, res.Stacks, prs)
 	for _, pr := range prs {
 		res.PRs = append(res.PRs, prOf(pr))
 	}
@@ -201,8 +213,9 @@ func (d *Daemon) prDraft(p proto.PRDraftParams) (proto.PRDraft, error) {
 	if err != nil {
 		return proto.PRDraft{}, err
 	}
+	below := d.stacksOn(ctx, &t, p.Base == "")
 	res := proto.PRDraft{Repos: t.repos, Remote: t.remote, Base: t.base, Head: t.pushName, HeadOwner: t.headOwner, PushRemote: t.pushRemote,
-		Uncommitted: t.st.Files, Commits: []proto.GitCommit{}, Files: []proto.GitFile{}}
+		StacksOn: below, Uncommitted: t.st.Files, Commits: []proto.GitCommit{}, Files: []proto.GitFile{}}
 	mb, err := t.mergeBase(ctx)
 	if err != nil {
 		return proto.PRDraft{}, err
@@ -260,7 +273,11 @@ func (d *Daemon) prCreate(p proto.PRCreateParams) (proto.PRCreated, error) {
 		return proto.PRCreated{}, err
 	}
 	d.prCreated(p.Pane, t, url)
-	return proto.PRCreated{URL: url}, nil
+	made := proto.PRCreated{URL: url}
+	if err := d.linkCreated(ctx, t, url); err != nil {
+		made.Note = err.Error()
+	}
+	return made, nil
 }
 
 // prFetch fetches a pull request's branch: of the repository's own, by
@@ -485,11 +502,18 @@ func (d *Daemon) prMessage(p proto.PRMessageParams) (proto.PRMessage, error) {
 		return proto.PRMessage{}, err
 	}
 	p.Prompt = repoPrompt(p.Prompt, p.Repos, t.repo.Slug())
-	mb, err := t.mergeBase(ctx)
+	var mb string
+	if p.Branch == "" {
+		mb, err = t.mergeBase(ctx)
+	} else if t.st.Head = t.r.Tip(ctx, "refs/heads/"+p.Branch); t.st.Head == "" {
+		err = fmt.Errorf("no branch %s here", p.Branch)
+	} else {
+		mb, err = t.r.MergeBase(ctx, t.st.Head, stackRef(t.r, t.remote, p.Base))
+	}
 	if err != nil {
 		return proto.PRMessage{}, err
 	}
-	commits, err := t.r.Log(ctx, git.LogOptions{Revs: []string{mb + "..HEAD"}, Max: 100})
+	commits, err := t.r.Log(ctx, git.LogOptions{Revs: []string{mb + ".." + t.st.Head}, Max: 100})
 	if err != nil {
 		return proto.PRMessage{}, err
 	}

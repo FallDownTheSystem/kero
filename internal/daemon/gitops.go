@@ -258,7 +258,11 @@ func (d *Daemon) runOp(ctx context.Context, r git.Repo, p proto.GitOpParams, cmd
 	case "switch":
 		return r.Switch(ctx, p.Name, p.Remote, p.Rev)
 	case "createBranch":
-		return r.CreateBranch(ctx, p.Name, p.Rev, p.Checkout)
+		out, err := r.CreateBranch(ctx, p.Name, p.Rev, p.Checkout)
+		if err == nil && p.StackOn != "" {
+			err = r.SetStackOn(ctx, p.Name, p.StackOn)
+		}
+		return out, err
 	case "deleteBranch":
 		return r.DeleteBranch(ctx, p.Name, p.Force)
 	case "renameBranch":

@@ -15020,6 +15020,676 @@ func (msgs Messages) PrsDoneBranchDeleted(branch string) string {
 	return Catalog.Format(msgs.locale, "prsDoneBranchDeleted", map[string]any{"branch": branch})
 }
 
+// PrsStackOf says "Stack of {count}"
+// in the language the app shows.
+func PrsStackOf(count int) string { return In(i18n.Locale()).PrsStackOf(count) }
+
+// PrsStackOf says "Stack of {count}"
+// in the language of msgs.
+func (msgs Messages) PrsStackOf(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackOf", map[string]any{"count": count})
+}
+
+// PrsStackBranches says "{count, plural, one {# branch} other {# branches}}"
+// in the language the app shows.
+func PrsStackBranches(count int) string { return In(i18n.Locale()).PrsStackBranches(count) }
+
+// PrsStackBranches says "{count, plural, one {# branch} other {# branches}}"
+// in the language of msgs.
+func (msgs Messages) PrsStackBranches(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackBranches", map[string]any{"count": count})
+}
+
+// PrsStackReady says "{count} ready"
+// in the language the app shows.
+func PrsStackReady(count int) string { return In(i18n.Locale()).PrsStackReady(count) }
+
+// PrsStackReady says "{count} ready"
+// in the language of msgs.
+func (msgs Messages) PrsStackReady(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackReady", map[string]any{"count": count})
+}
+
+// PrsStackLoose says "not linked"
+// in the language the app shows.
+func PrsStackLoose() string { return In(i18n.Locale()).PrsStackLoose() }
+
+// PrsStackLoose says "not linked"
+// in the language of msgs.
+func (msgs Messages) PrsStackLoose() string {
+	return Catalog.Format(msgs.locale, "prsStackLoose", nil)
+}
+
+// PrsStackMergedN says "{count} merged"
+// in the language the app shows.
+func PrsStackMergedN(count int) string { return In(i18n.Locale()).PrsStackMergedN(count) }
+
+// PrsStackMergedN says "{count} merged"
+// in the language of msgs.
+func (msgs Messages) PrsStackMergedN(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackMergedN", map[string]any{"count": count})
+}
+
+// PrsStackOptions says "Stack Options"
+// in the language the app shows.
+func PrsStackOptions() string { return In(i18n.Locale()).PrsStackOptions() }
+
+// PrsStackOptions says "Stack Options"
+// in the language of msgs.
+func (msgs Messages) PrsStackOptions() string {
+	return Catalog.Format(msgs.locale, "prsStackOptions", nil)
+}
+
+// PrsStackPlace says "{index} of {count}"
+// in the language the app shows.
+func PrsStackPlace(count int, index int) string { return In(i18n.Locale()).PrsStackPlace(count, index) }
+
+// PrsStackPlace says "{index} of {count}"
+// in the language of msgs.
+func (msgs Messages) PrsStackPlace(count int, index int) string {
+	return Catalog.Format(msgs.locale, "prsStackPlace", map[string]any{"count": count, "index": index})
+}
+
+// PrsStackReview says "Review Stack…"
+// in the language the app shows.
+func PrsStackReview() string { return In(i18n.Locale()).PrsStackReview() }
+
+// PrsStackReview says "Review Stack…"
+// in the language of msgs.
+func (msgs Messages) PrsStackReview() string {
+	return Catalog.Format(msgs.locale, "prsStackReview", nil)
+}
+
+// PrsStackReviewTitle says "Review a stack of {count}"
+// in the language the app shows.
+func PrsStackReviewTitle(count int) string { return In(i18n.Locale()).PrsStackReviewTitle(count) }
+
+// PrsStackReviewTitle says "Review a stack of {count}"
+// in the language of msgs.
+func (msgs Messages) PrsStackReviewTitle(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackReviewTitle", map[string]any{"count": count})
+}
+
+// PrsStackReviewDetail says "One agent reviews them from the bottom up and leaves its comments on the pull request each belongs to."
+// in the language the app shows.
+func PrsStackReviewDetail() string { return In(i18n.Locale()).PrsStackReviewDetail() }
+
+// PrsStackReviewDetail says "One agent reviews them from the bottom up and leaves its comments on the pull request each belongs to."
+// in the language of msgs.
+func (msgs Messages) PrsStackReviewDetail() string {
+	return Catalog.Format(msgs.locale, "prsStackReviewDetail", nil)
+}
+
+// PrsStackReviewStarted says "Reviewing {count} pull requests in the background. The list shows when each review is ready."
+// in the language the app shows.
+func PrsStackReviewStarted(count int) string { return In(i18n.Locale()).PrsStackReviewStarted(count) }
+
+// PrsStackReviewStarted says "Reviewing {count} pull requests in the background. The list shows when each review is ready."
+// in the language of msgs.
+func (msgs Messages) PrsStackReviewStarted(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackReviewStarted", map[string]any{"count": count})
+}
+
+// PrsStackNewTop says "New Pull Request on Top…"
+// in the language the app shows.
+func PrsStackNewTop() string { return In(i18n.Locale()).PrsStackNewTop() }
+
+// PrsStackNewTop says "New Pull Request on Top…"
+// in the language of msgs.
+func (msgs Messages) PrsStackNewTop() string {
+	return Catalog.Format(msgs.locale, "prsStackNewTop", nil)
+}
+
+// PrsStackNewTopTitle says "New pull request on top of {on}"
+// in the language the app shows.
+func PrsStackNewTopTitle(on string) string { return In(i18n.Locale()).PrsStackNewTopTitle(on) }
+
+// PrsStackNewTopTitle says "New pull request on top of {on}"
+// in the language of msgs.
+func (msgs Messages) PrsStackNewTopTitle(on string) string {
+	return Catalog.Format(msgs.locale, "prsStackNewTopTitle", map[string]any{"on": on})
+}
+
+// PrsStackNewTopDetail says "Kero starts a session in a new worktree, on a new branch that starts from {branch}. It joins the stack once you creat…"
+// in the language the app shows.
+func PrsStackNewTopDetail(branch string) string {
+	return In(i18n.Locale()).PrsStackNewTopDetail(branch)
+}
+
+// PrsStackNewTopDetail says "Kero starts a session in a new worktree, on a new branch that starts from {branch}. It joins the stack once you creat…"
+// in the language of msgs.
+func (msgs Messages) PrsStackNewTopDetail(branch string) string {
+	return Catalog.Format(msgs.locale, "prsStackNewTopDetail", map[string]any{"branch": branch})
+}
+
+// PrsStackOpenN says "Open {count, plural, one {# PR} other {# PRs}}…"
+// in the language the app shows.
+func PrsStackOpenN(count int) string { return In(i18n.Locale()).PrsStackOpenN(count) }
+
+// PrsStackOpenN says "Open {count, plural, one {# PR} other {# PRs}}…"
+// in the language of msgs.
+func (msgs Messages) PrsStackOpenN(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackOpenN", map[string]any{"count": count})
+}
+
+// PrsStackLink says "Link as Stack"
+// in the language the app shows.
+func PrsStackLink() string { return In(i18n.Locale()).PrsStackLink() }
+
+// PrsStackLink says "Link as Stack"
+// in the language of msgs.
+func (msgs Messages) PrsStackLink() string {
+	return Catalog.Format(msgs.locale, "prsStackLink", nil)
+}
+
+// PrsStackLinked says "Linked as a stack on GitHub"
+// in the language the app shows.
+func PrsStackLinked() string { return In(i18n.Locale()).PrsStackLinked() }
+
+// PrsStackLinked says "Linked as a stack on GitHub"
+// in the language of msgs.
+func (msgs Messages) PrsStackLinked() string {
+	return Catalog.Format(msgs.locale, "prsStackLinked", nil)
+}
+
+// PrsStackLinkFailed says "Couldn't link the stack: {error}"
+// in the language the app shows.
+func PrsStackLinkFailed(error string) string { return In(i18n.Locale()).PrsStackLinkFailed(error) }
+
+// PrsStackLinkFailed says "Couldn't link the stack: {error}"
+// in the language of msgs.
+func (msgs Messages) PrsStackLinkFailed(error string) string {
+	return Catalog.Format(msgs.locale, "prsStackLinkFailed", map[string]any{"error": error})
+}
+
+// PrsStackUpdate says "Update"
+// in the language the app shows.
+func PrsStackUpdate() string { return In(i18n.Locale()).PrsStackUpdate() }
+
+// PrsStackUpdate says "Update"
+// in the language of msgs.
+func (msgs Messages) PrsStackUpdate() string {
+	return Catalog.Format(msgs.locale, "prsStackUpdate", nil)
+}
+
+// PrsStackUpdateMenu says "Update Stack"
+// in the language the app shows.
+func PrsStackUpdateMenu() string { return In(i18n.Locale()).PrsStackUpdateMenu() }
+
+// PrsStackUpdateMenu says "Update Stack"
+// in the language of msgs.
+func (msgs Messages) PrsStackUpdateMenu() string {
+	return Catalog.Format(msgs.locale, "prsStackUpdateMenu", nil)
+}
+
+// PrsStackUpdateTrunk says "Update Stack onto {base}"
+// in the language the app shows.
+func PrsStackUpdateTrunk(base string) string { return In(i18n.Locale()).PrsStackUpdateTrunk(base) }
+
+// PrsStackUpdateTrunk says "Update Stack onto {base}"
+// in the language of msgs.
+func (msgs Messages) PrsStackUpdateTrunk(base string) string {
+	return Catalog.Format(msgs.locale, "prsStackUpdateTrunk", map[string]any{"base": base})
+}
+
+// PrsStackMergeN says "Merge {count}…"
+// in the language the app shows.
+func PrsStackMergeN(count int) string { return In(i18n.Locale()).PrsStackMergeN(count) }
+
+// PrsStackMergeN says "Merge {count}…"
+// in the language of msgs.
+func (msgs Messages) PrsStackMergeN(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackMergeN", map[string]any{"count": count})
+}
+
+// PrsStackBehind says "{moved} can't merge yet: missing the newest commit of #{below}."
+// in the language the app shows.
+func PrsStackBehind(below int, moved string) string {
+	return In(i18n.Locale()).PrsStackBehind(below, moved)
+}
+
+// PrsStackBehind says "{moved} can't merge yet: missing the newest commit of #{below}."
+// in the language of msgs.
+func (msgs Messages) PrsStackBehind(below int, moved string) string {
+	return Catalog.Format(msgs.locale, "prsStackBehind", map[string]any{"below": below, "moved": moved})
+}
+
+// PrsStackStale says "GitHub has newer commits of {branches} than this repository."
+// in the language the app shows.
+func PrsStackStale(branches string) string { return In(i18n.Locale()).PrsStackStale(branches) }
+
+// PrsStackStale says "GitHub has newer commits of {branches} than this repository."
+// in the language of msgs.
+func (msgs Messages) PrsStackStale(branches string) string {
+	return Catalog.Format(msgs.locale, "prsStackStale", map[string]any{"branches": branches})
+}
+
+// PrsStackUpdated says "Stack updated. Pushed {branches}."
+// in the language the app shows.
+func PrsStackUpdated(branches string) string { return In(i18n.Locale()).PrsStackUpdated(branches) }
+
+// PrsStackUpdated says "Stack updated. Pushed {branches}."
+// in the language of msgs.
+func (msgs Messages) PrsStackUpdated(branches string) string {
+	return Catalog.Format(msgs.locale, "prsStackUpdated", map[string]any{"branches": branches})
+}
+
+// PrsStackCurrent says "The stack is up to date"
+// in the language the app shows.
+func PrsStackCurrent() string { return In(i18n.Locale()).PrsStackCurrent() }
+
+// PrsStackCurrent says "The stack is up to date"
+// in the language of msgs.
+func (msgs Messages) PrsStackCurrent() string {
+	return Catalog.Format(msgs.locale, "prsStackCurrent", nil)
+}
+
+// PrsStackFailed says "Couldn't update the stack: {error}"
+// in the language the app shows.
+func PrsStackFailed(error string) string { return In(i18n.Locale()).PrsStackFailed(error) }
+
+// PrsStackFailed says "Couldn't update the stack: {error}"
+// in the language of msgs.
+func (msgs Messages) PrsStackFailed(error string) string {
+	return Catalog.Format(msgs.locale, "prsStackFailed", map[string]any{"error": error})
+}
+
+// PrsStackConflict says "#{number} conflicts with {onto} in {files}. Nothing was changed or pushed."
+// in the language the app shows.
+func PrsStackConflict(number int, onto string, files string) string {
+	return In(i18n.Locale()).PrsStackConflict(number, onto, files)
+}
+
+// PrsStackConflict says "#{number} conflicts with {onto} in {files}. Nothing was changed or pushed."
+// in the language of msgs.
+func (msgs Messages) PrsStackConflict(number int, onto string, files string) string {
+	return Catalog.Format(msgs.locale, "prsStackConflict", map[string]any{"number": number, "onto": onto, "files": files})
+}
+
+// PrsStackNotYours says "Update someone else's stack?"
+// in the language the app shows.
+func PrsStackNotYours() string { return In(i18n.Locale()).PrsStackNotYours() }
+
+// PrsStackNotYours says "Update someone else's stack?"
+// in the language of msgs.
+func (msgs Messages) PrsStackNotYours() string {
+	return Catalog.Format(msgs.locale, "prsStackNotYours", nil)
+}
+
+// PrsStackNotYoursDetail says "This rewrites {branches} on GitHub, which none of your worktrees have."
+// in the language the app shows.
+func PrsStackNotYoursDetail(branches string) string {
+	return In(i18n.Locale()).PrsStackNotYoursDetail(branches)
+}
+
+// PrsStackNotYoursDetail says "This rewrites {branches} on GitHub, which none of your worktrees have."
+// in the language of msgs.
+func (msgs Messages) PrsStackNotYoursDetail(branches string) string {
+	return Catalog.Format(msgs.locale, "prsStackNotYoursDetail", map[string]any{"branches": branches})
+}
+
+// PrsStackToolTitle says "Install GitHub's stack tool?"
+// in the language the app shows.
+func PrsStackToolTitle() string { return In(i18n.Locale()).PrsStackToolTitle() }
+
+// PrsStackToolTitle says "Install GitHub's stack tool?"
+// in the language of msgs.
+func (msgs Messages) PrsStackToolTitle() string {
+	return Catalog.Format(msgs.locale, "prsStackToolTitle", nil)
+}
+
+// PrsStackToolDetail says "Update moves the branches with gh stack, an extension of the GitHub CLI made by GitHub. It isn't installed on {host}.…"
+// in the language the app shows.
+func PrsStackToolDetail(host string) string { return In(i18n.Locale()).PrsStackToolDetail(host) }
+
+// PrsStackToolDetail says "Update moves the branches with gh stack, an extension of the GitHub CLI made by GitHub. It isn't installed on {host}.…"
+// in the language of msgs.
+func (msgs Messages) PrsStackToolDetail(host string) string {
+	return Catalog.Format(msgs.locale, "prsStackToolDetail", map[string]any{"host": host})
+}
+
+// PrsStackNeedsUpdate says "Needs update"
+// in the language the app shows.
+func PrsStackNeedsUpdate() string { return In(i18n.Locale()).PrsStackNeedsUpdate() }
+
+// PrsStackNeedsUpdate says "Needs update"
+// in the language of msgs.
+func (msgs Messages) PrsStackNeedsUpdate() string {
+	return Catalog.Format(msgs.locale, "prsStackNeedsUpdate", nil)
+}
+
+// PrsStackConflicts says "Conflicts"
+// in the language the app shows.
+func PrsStackConflicts() string { return In(i18n.Locale()).PrsStackConflicts() }
+
+// PrsStackConflicts says "Conflicts"
+// in the language of msgs.
+func (msgs Messages) PrsStackConflicts() string {
+	return Catalog.Format(msgs.locale, "prsStackConflicts", nil)
+}
+
+// PrsStackReadyState says "Ready"
+// in the language the app shows.
+func PrsStackReadyState() string { return In(i18n.Locale()).PrsStackReadyState() }
+
+// PrsStackReadyState says "Ready"
+// in the language of msgs.
+func (msgs Messages) PrsStackReadyState() string {
+	return Catalog.Format(msgs.locale, "prsStackReadyState", nil)
+}
+
+// PrsStackWaiting says "Waiting"
+// in the language the app shows.
+func PrsStackWaiting() string { return In(i18n.Locale()).PrsStackWaiting() }
+
+// PrsStackWaiting says "Waiting"
+// in the language of msgs.
+func (msgs Messages) PrsStackWaiting() string {
+	return Catalog.Format(msgs.locale, "prsStackWaiting", nil)
+}
+
+// PrsStackNotPushed says "not pushed"
+// in the language the app shows.
+func PrsStackNotPushed() string { return In(i18n.Locale()).PrsStackNotPushed() }
+
+// PrsStackNotPushed says "not pushed"
+// in the language of msgs.
+func (msgs Messages) PrsStackNotPushed() string {
+	return Catalog.Format(msgs.locale, "prsStackNotPushed", nil)
+}
+
+// PrsStackCheckedOut says "checked out"
+// in the language the app shows.
+func PrsStackCheckedOut() string { return In(i18n.Locale()).PrsStackCheckedOut() }
+
+// PrsStackCheckedOut says "checked out"
+// in the language of msgs.
+func (msgs Messages) PrsStackCheckedOut() string {
+	return Catalog.Format(msgs.locale, "prsStackCheckedOut", nil)
+}
+
+// PrsStackMergeTitle says "Merge {count} pull requests into {base}?"
+// in the language the app shows.
+func PrsStackMergeTitle(count int, base string) string {
+	return In(i18n.Locale()).PrsStackMergeTitle(count, base)
+}
+
+// PrsStackMergeTitle says "Merge {count} pull requests into {base}?"
+// in the language of msgs.
+func (msgs Messages) PrsStackMergeTitle(count int, base string) string {
+	return Catalog.Format(msgs.locale, "prsStackMergeTitle", map[string]any{"count": count, "base": base})
+}
+
+// PrsStackMergeDetail says "They merge together, the lowest first, or not at all."
+// in the language the app shows.
+func PrsStackMergeDetail() string { return In(i18n.Locale()).PrsStackMergeDetail() }
+
+// PrsStackMergeDetail says "They merge together, the lowest first, or not at all."
+// in the language of msgs.
+func (msgs Messages) PrsStackMergeDetail() string {
+	return Catalog.Format(msgs.locale, "prsStackMergeDetail", nil)
+}
+
+// PrsStackMerges says "merges"
+// in the language the app shows.
+func PrsStackMerges() string { return In(i18n.Locale()).PrsStackMerges() }
+
+// PrsStackMerges says "merges"
+// in the language of msgs.
+func (msgs Messages) PrsStackMerges() string {
+	return Catalog.Format(msgs.locale, "prsStackMerges", nil)
+}
+
+// PrsStackStays says "stays open"
+// in the language the app shows.
+func PrsStackStays() string { return In(i18n.Locale()).PrsStackStays() }
+
+// PrsStackStays says "stays open"
+// in the language of msgs.
+func (msgs Messages) PrsStackStays() string {
+	return Catalog.Format(msgs.locale, "prsStackStays", nil)
+}
+
+// PrsStackMergeButton says "{method} {count}"
+// in the language the app shows.
+func PrsStackMergeButton(count int, method string) string {
+	return In(i18n.Locale()).PrsStackMergeButton(count, method)
+}
+
+// PrsStackMergeButton says "{method} {count}"
+// in the language of msgs.
+func (msgs Messages) PrsStackMergeButton(count int, method string) string {
+	return Catalog.Format(msgs.locale, "prsStackMergeButton", map[string]any{"count": count, "method": method})
+}
+
+// PrsStackDeleteBranches says "Delete the {count} branches after merging"
+// in the language the app shows.
+func PrsStackDeleteBranches(count int) string { return In(i18n.Locale()).PrsStackDeleteBranches(count) }
+
+// PrsStackDeleteBranches says "Delete the {count} branches after merging"
+// in the language of msgs.
+func (msgs Messages) PrsStackDeleteBranches(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackDeleteBranches", map[string]any{"count": count})
+}
+
+// PrsStackDone says "Merged {numbers}"
+// in the language the app shows.
+func PrsStackDone(numbers string) string { return In(i18n.Locale()).PrsStackDone(numbers) }
+
+// PrsStackDone says "Merged {numbers}"
+// in the language of msgs.
+func (msgs Messages) PrsStackDone(numbers string) string {
+	return Catalog.Format(msgs.locale, "prsStackDone", map[string]any{"numbers": numbers})
+}
+
+// PrsStackQueued says "{numbers} in the merge queue"
+// in the language the app shows.
+func PrsStackQueued(numbers string) string { return In(i18n.Locale()).PrsStackQueued(numbers) }
+
+// PrsStackQueued says "{numbers} in the merge queue"
+// in the language of msgs.
+func (msgs Messages) PrsStackQueued(numbers string) string {
+	return Catalog.Format(msgs.locale, "prsStackQueued", map[string]any{"numbers": numbers})
+}
+
+// PrsStackMergedNote says "Merged {numbers}, but {note}"
+// in the language the app shows.
+func PrsStackMergedNote(numbers string, note string) string {
+	return In(i18n.Locale()).PrsStackMergedNote(numbers, note)
+}
+
+// PrsStackMergedNote says "Merged {numbers}, but {note}"
+// in the language of msgs.
+func (msgs Messages) PrsStackMergedNote(numbers string, note string) string {
+	return Catalog.Format(msgs.locale, "prsStackMergedNote", map[string]any{"numbers": numbers, "note": note})
+}
+
+// PrsStackReadyWith says "Ready to merge, with {below} below it."
+// in the language the app shows.
+func PrsStackReadyWith(below string) string { return In(i18n.Locale()).PrsStackReadyWith(below) }
+
+// PrsStackReadyWith says "Ready to merge, with {below} below it."
+// in the language of msgs.
+func (msgs Messages) PrsStackReadyWith(below string) string {
+	return Catalog.Format(msgs.locale, "prsStackReadyWith", map[string]any{"below": below})
+}
+
+// PrsStackBelowBehind says "Update the stack first: #{number} lacks the newest commit of the one below it."
+// in the language the app shows.
+func PrsStackBelowBehind(number int) string { return In(i18n.Locale()).PrsStackBelowBehind(number) }
+
+// PrsStackBelowBehind says "Update the stack first: #{number} lacks the newest commit of the one below it."
+// in the language of msgs.
+func (msgs Messages) PrsStackBelowBehind(number int) string {
+	return Catalog.Format(msgs.locale, "prsStackBelowBehind", map[string]any{"number": number})
+}
+
+// PrsStackBelowDraft says "#{number} below it is a draft."
+// in the language the app shows.
+func PrsStackBelowDraft(number int) string { return In(i18n.Locale()).PrsStackBelowDraft(number) }
+
+// PrsStackBelowDraft says "#{number} below it is a draft."
+// in the language of msgs.
+func (msgs Messages) PrsStackBelowDraft(number int) string {
+	return Catalog.Format(msgs.locale, "prsStackBelowDraft", map[string]any{"number": number})
+}
+
+// PrsStackBelowConflicts says "#{number} below it has conflicts."
+// in the language the app shows.
+func PrsStackBelowConflicts(number int) string {
+	return In(i18n.Locale()).PrsStackBelowConflicts(number)
+}
+
+// PrsStackBelowConflicts says "#{number} below it has conflicts."
+// in the language of msgs.
+func (msgs Messages) PrsStackBelowConflicts(number int) string {
+	return Catalog.Format(msgs.locale, "prsStackBelowConflicts", map[string]any{"number": number})
+}
+
+// PrsStackBelowWaiting says "#{number} below it is waiting on required reviews or checks."
+// in the language the app shows.
+func PrsStackBelowWaiting(number int) string { return In(i18n.Locale()).PrsStackBelowWaiting(number) }
+
+// PrsStackBelowWaiting says "#{number} below it is waiting on required reviews or checks."
+// in the language of msgs.
+func (msgs Messages) PrsStackBelowWaiting(number int) string {
+	return Catalog.Format(msgs.locale, "prsStackBelowWaiting", map[string]any{"number": number})
+}
+
+// PrsStacksOn says "Stacks on #{number}. Creating it adds it to that stack, or makes a stack of the two."
+// in the language the app shows.
+func PrsStacksOn(number int) string { return In(i18n.Locale()).PrsStacksOn(number) }
+
+// PrsStacksOn says "Stacks on #{number}. Creating it adds it to that stack, or makes a stack of the two."
+// in the language of msgs.
+func (msgs Messages) PrsStacksOn(number int) string {
+	return Catalog.Format(msgs.locale, "prsStacksOn", map[string]any{"number": number})
+}
+
+// PrsStackNotLinked says "Opened, but not linked as a stack: {error}"
+// in the language the app shows.
+func PrsStackNotLinked(error string) string { return In(i18n.Locale()).PrsStackNotLinked(error) }
+
+// PrsStackNotLinked says "Opened, but not linked as a stack: {error}"
+// in the language of msgs.
+func (msgs Messages) PrsStackNotLinked(error string) string {
+	return Catalog.Format(msgs.locale, "prsStackNotLinked", map[string]any{"error": error})
+}
+
+// PrsStackFormTitle says "New stack into {base}"
+// in the language the app shows.
+func PrsStackFormTitle(base string) string { return In(i18n.Locale()).PrsStackFormTitle(base) }
+
+// PrsStackFormTitle says "New stack into {base}"
+// in the language of msgs.
+func (msgs Messages) PrsStackFormTitle(base string) string {
+	return Catalog.Format(msgs.locale, "prsStackFormTitle", map[string]any{"base": base})
+}
+
+// PrsStackFormDetail says "Each pull request has only its own branch's changes. Untick one to leave it, and those above it, for later."
+// in the language the app shows.
+func PrsStackFormDetail() string { return In(i18n.Locale()).PrsStackFormDetail() }
+
+// PrsStackFormDetail says "Each pull request has only its own branch's changes. Untick one to leave it, and those above it, for later."
+// in the language of msgs.
+func (msgs Messages) PrsStackFormDetail() string {
+	return Catalog.Format(msgs.locale, "prsStackFormDetail", nil)
+}
+
+// PrsStackOnTopOf says "On top of {numbers}."
+// in the language the app shows.
+func PrsStackOnTopOf(numbers string) string { return In(i18n.Locale()).PrsStackOnTopOf(numbers) }
+
+// PrsStackOnTopOf says "On top of {numbers}."
+// in the language of msgs.
+func (msgs Messages) PrsStackOnTopOf(numbers string) string {
+	return Catalog.Format(msgs.locale, "prsStackOnTopOf", map[string]any{"numbers": numbers})
+}
+
+// PrsStackEmpty says "No commits of its own yet."
+// in the language the app shows.
+func PrsStackEmpty() string { return In(i18n.Locale()).PrsStackEmpty() }
+
+// PrsStackEmpty says "No commits of its own yet."
+// in the language of msgs.
+func (msgs Messages) PrsStackEmpty() string {
+	return Catalog.Format(msgs.locale, "prsStackEmpty", nil)
+}
+
+// PrsStackCreateN says "Create {count, plural, one {# Pull Request} other {# Pull Requests}}"
+// in the language the app shows.
+func PrsStackCreateN(count int) string { return In(i18n.Locale()).PrsStackCreateN(count) }
+
+// PrsStackCreateN says "Create {count, plural, one {# Pull Request} other {# Pull Requests}}"
+// in the language of msgs.
+func (msgs Messages) PrsStackCreateN(count int) string {
+	return Catalog.Format(msgs.locale, "prsStackCreateN", map[string]any{"count": count})
+}
+
+// PrsStackCreateDrafts says "Create as Drafts"
+// in the language the app shows.
+func PrsStackCreateDrafts() string { return In(i18n.Locale()).PrsStackCreateDrafts() }
+
+// PrsStackCreateDrafts says "Create as Drafts"
+// in the language of msgs.
+func (msgs Messages) PrsStackCreateDrafts() string {
+	return Catalog.Format(msgs.locale, "prsStackCreateDrafts", nil)
+}
+
+// PrsStackCreateTip says "Push the branches, open their pull requests from the bottom up, and link them as a stack"
+// in the language the app shows.
+func PrsStackCreateTip() string { return In(i18n.Locale()).PrsStackCreateTip() }
+
+// PrsStackCreateTip says "Push the branches, open their pull requests from the bottom up, and link them as a stack"
+// in the language of msgs.
+func (msgs Messages) PrsStackCreateTip() string {
+	return Catalog.Format(msgs.locale, "prsStackCreateTip", nil)
+}
+
+// PrsStackOpened says "Opened {numbers} as a stack"
+// in the language the app shows.
+func PrsStackOpened(numbers string) string { return In(i18n.Locale()).PrsStackOpened(numbers) }
+
+// PrsStackOpened says "Opened {numbers} as a stack"
+// in the language of msgs.
+func (msgs Messages) PrsStackOpened(numbers string) string {
+	return Catalog.Format(msgs.locale, "prsStackOpened", map[string]any{"numbers": numbers})
+}
+
+// PrsStackSome says "Opened {numbers}. The next one failed: {error}"
+// in the language the app shows.
+func PrsStackSome(numbers string, error string) string {
+	return In(i18n.Locale()).PrsStackSome(numbers, error)
+}
+
+// PrsStackSome says "Opened {numbers}. The next one failed: {error}"
+// in the language of msgs.
+func (msgs Messages) PrsStackSome(numbers string, error string) string {
+	return Catalog.Format(msgs.locale, "prsStackSome", map[string]any{"numbers": numbers, "error": error})
+}
+
+// GitNewBranchOnTop says "New Branch on Top…"
+// in the language the app shows.
+func GitNewBranchOnTop() string { return In(i18n.Locale()).GitNewBranchOnTop() }
+
+// GitNewBranchOnTop says "New Branch on Top…"
+// in the language of msgs.
+func (msgs Messages) GitNewBranchOnTop() string {
+	return Catalog.Format(msgs.locale, "gitNewBranchOnTop", nil)
+}
+
+// GitNewBranchOnTopDetail says "Starts from {branch}. Its pull request will go into {branch}, as the next of a stack."
+// in the language the app shows.
+func GitNewBranchOnTopDetail(branch string) string {
+	return In(i18n.Locale()).GitNewBranchOnTopDetail(branch)
+}
+
+// GitNewBranchOnTopDetail says "Starts from {branch}. Its pull request will go into {branch}, as the next of a stack."
+// in the language of msgs.
+func (msgs Messages) GitNewBranchOnTopDetail(branch string) string {
+	return Catalog.Format(msgs.locale, "gitNewBranchOnTopDetail", map[string]any{"branch": branch})
+}
+
 // PrsSetupMerge says "Default merge method"
 // in the language the app shows.
 func PrsSetupMerge() string { return In(i18n.Locale()).PrsSetupMerge() }

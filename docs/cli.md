@@ -305,6 +305,16 @@ kero pr checkout 123                       # its branch here, refusing a worktre
 kero pr checkout 123 --worktree -- claude  # a new session in a worktree of its own; prints its id
 ```
 
+Stacked pull requests ([Stacks](./pull-requests.md#stacks)):
+
+```sh
+kero pr stack 42                       # the stack it's in, how each stands, and what it needs
+kero pr stack update 42                # put each branch back on the one below, and push them; --trunk, --keep, --continue, --abort
+kero pr stack open parser printer      # open pull requests of branches that build on one another, as drafts; --on 41 on top of one
+kero pr stack link 41 42               # make a stack of open ones that go into one another
+kero pr merge 43 --with 41,42          # merging one merges those below it, which --with names
+```
+
 A worktree that has the pull request already is used as it is: `kero pr checkout` says where, and with `--worktree` prints the session working there, or starts one there.
 
 ## Configuration and setup

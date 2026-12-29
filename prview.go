@@ -91,7 +91,7 @@ func (a *App) openPRPage(pane *proto.Pane, dir, remote, slug string, pr proto.Pu
 	g.rv = a.newPageReview(g)
 	g.rv.reveal = func(c *ui.Context, card ui.Element) { revealSpot(c, g, card) }
 	a.side.pulls.page = g
-	a.side.pulls.form = nil
+	a.side.pulls.form, a.side.pulls.open = nil, nil
 	a.openPRView(pane.ID)
 	a.fetchPRPage(g)
 }
@@ -180,6 +180,9 @@ func (a *App) prPageView(c *ui.Context, pal *palette, s *proto.Session, pane *pr
 	ui.Row(c.Key("page-bar")).Shrink(0).Height(32).Padding(0, 10, 4, 6).Gap(4).AlignItems(ui.Center).Children(func() {
 		iconButton(c, "back", chevronLeftIcon, locales.PrsBack(), pal, func() { ps.page = nil })
 		ui.Text(c, "#"+strconv.Itoa(g.pr.Number)).FontSize(13.5).FontWeight(650).FontFeatures("tnum").TextColor(pal.textMuted).SingleLine()
+		if at, of := g.stackPlace(); of > 1 {
+			ui.Text(c, locales.PrsStackPlace(of, at)).FontSize(12).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Shrink(0).Margin(0, 0, 0, 2)
+		}
 		ui.Spacer(c)
 		if g.busy {
 			ui.Spinner(c).Size(12, 12).Margin(0, 4, 0, 0)
@@ -203,6 +206,7 @@ func (a *App) prPageView(c *ui.Context, pal *palette, s *proto.Session, pane *pr
 	ui.Column(c.Key("page-head")).Shrink(0).Padding(0, 12, 8, 12).Gap(6).AlignItems(ui.Stretch).Children(func() {
 		ui.Text(c, g.pr.Title).FontSize(15).FontWeight(650).TextColor(pal.text).LineHeight(1.3).Selectable()
 		a.prMeta(c, pal, g)
+		a.stackStrip(c, pal, pane, g)
 		a.prActionsBar(c, pal, g)
 		files := locales.PrsFilesTab()
 		if g.res != nil {

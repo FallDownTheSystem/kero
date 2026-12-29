@@ -45,6 +45,27 @@ Under the pull request's title, its page says whether it merges as it is, and wh
 
 **Merge** starts on the repository's default merge method, `repo-merge-method`, which [Repository Setup](#repository-setup) sets; or tick **Make this the repository's default** as you merge with another. Without one, it is the first the repository allows of squash, merge commit and rebase.
 
+<a id="stacks"></a>
+
+## Stacks
+
+A [stack](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests) is several pull requests that each go into the branch of the one below, and land on one branch together. The Review tab shows one as a group on a line that ends at that branch: the newest on top, the first to merge at the bottom. Those that merged, or that the filter leaves out, stay as thin lines. Click the header to fold it. Its button is the next thing the stack needs, and its **⋯** menu has the rest. GitHub has stacks on github.com, for branches of the repository itself: pull requests from forks, and GitHub Enterprise Server, have none.
+
+To start or grow one:
+
+- **New Pull Request on Top…**, in a pull request's menu or a stack's, asks for a branch name and starts a session in a new worktree, on a branch from that pull request's. Its pull request joins the stack once you create it.
+- **New Branch on Top…**, in the branch menu and the branch switcher, starts the next branch in the same worktree. Branches that build on one another show as a group while a worktree has one of them checked out, and **Open 2 PRs…** opens their pull requests at once: each gets a title and a description, and one you untick waits, with those above it. If one can't be opened, those before it stay, and the form keeps the rest.
+- **New Pull Request** into another pull request's branch makes a stack of the two, or adds to the one there.
+- **Link as Stack** makes a stack of pull requests that go into one another already.
+
+**Review Stack…** has one agent review all of it, from the bottom up, with a draft review on each pull request for you to post.
+
+**Merge** takes every open pull request below the one you merge with it, as GitHub merges a stack from the bottom up: the dialog lists what merges and what stays open, and all of them merge or none do. Turn auto-merge on for a stack on GitHub.
+
+When a lower pull request gets commits, or merges, those above it need an update, and the header says why. **Update** brings your branches level with GitHub's, puts each back on the one below, and pushes them together, with GitHub's own `gh stack`, which Kero offers to install. It doesn't start while a branch's worktree has uncommitted changes or an agent at work, and it stops when both you and GitHub have commits of a branch that the other lacks. A conflict leaves everything as it was; **Ask Agent** gives it to the agent on that branch, or starts one. **Update Stack onto main** also moves the lowest onto the newest commit of its base. Kero never updates a stack by itself: it tells the agent of the session whose pull request is in it, or you. In a terminal, use `kero pr stack update` rather than `gh stack sync` or `gh stack push`, which can replace commits that only GitHub has.
+
+A review of yours stays green when a stacked pull request only moved and its own changes are the same.
+
 <a id="draft-reviews"></a>
 
 ## Draft reviews

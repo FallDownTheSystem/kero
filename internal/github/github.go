@@ -151,6 +151,7 @@ type Reviewer struct {
 	Login    string
 	State    string
 	Outdated bool
+	Commit   string // the head it was given on
 }
 
 // prFields are the fields of gh's JSON that PR is made of.
@@ -225,7 +226,7 @@ func reviewers(author, head string, reviews []ghReview) []Reviewer {
 			out = append(out, Reviewer{})
 		}
 		if r.State != "COMMENTED" || !ok || out[i].State == "COMMENTED" {
-			out[i] = Reviewer{Login: login, State: r.State, Outdated: r.Commit.OID != "" && r.Commit.OID != head}
+			out[i] = Reviewer{Login: login, State: r.State, Outdated: r.Commit.OID != "" && r.Commit.OID != head, Commit: r.Commit.OID}
 		}
 	}
 	return out

@@ -119,6 +119,7 @@ kero worktree handoff --main
 kero pr guide stop src/queue.go:10-42 --title "The new queue" "Why it exists."
 kero pr status                  # 关联的拉取请求：检查、冲突
 kero pr update-branch --rebase
+kero pr stack update             # 堆叠：把每个分支放回其下方分支之上
 kero pr merge --squash          # 仅在你要求时：合并无法撤销
 kero pr checkout 123 --worktree -- claude
 ```

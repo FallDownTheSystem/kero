@@ -37,6 +37,9 @@ type (
 		PRs    []PullRequest `json:"prs"`
 		Error  string        `json:"error,omitempty"`
 		Viewer string        `json:"viewer,omitempty"`
+		// Stacks are those PRs are in, and those of the repository's local
+		// branches, whatever Filter leaves out of PRs.
+		Stacks []PRStack `json:"stacks,omitempty"`
 	}
 	// PullRequest is an open pull request. Head is its branch, of
 	// HeadOwner's repository, another's than the base's when CrossRepo.
@@ -99,6 +102,9 @@ type (
 		Unpushed    int          `json:"unpushed,omitempty"`
 		Uncommitted int          `json:"uncommitted,omitempty"`
 		Existing    *PullRequest `json:"existing,omitempty"`
+		// StacksOn is the open pull request whose branch Base is, 0 for
+		// none: making this one makes a stack of the two.
+		StacksOn int `json:"stacksOn,omitempty"`
 		// Error says why the existing pull request isn't known, as gh
 		// missing, which leaves the rest to show and Show on GitHub.
 		Error string `json:"error,omitempty"`
@@ -116,9 +122,11 @@ type (
 		Draft  bool   `json:"draft,omitempty"`
 		Show   bool   `json:"show,omitempty"`
 	}
-	// PRCreated is the pull request made, or the page to make it on.
+	// PRCreated is the pull request made, or the page to make it on. Note
+	// says what went wrong after it was made, as linking it in a stack.
 	PRCreated struct {
-		URL string `json:"url"`
+		URL  string `json:"url"`
+		Note string `json:"note,omitempty"`
 	}
 
 	// PRFetchParams fetch an open pull request's branch, Head (of another
@@ -190,6 +198,9 @@ type (
 		Command string            `json:"command,omitempty"`
 		Prompt  string            `json:"prompt,omitempty"`
 		Repos   map[string]string `json:"repos,omitempty"`
+		// Branch is a local branch to write of in place of the pane's,
+		// with Base a local one too, as a stack's not pushed yet are.
+		Branch string `json:"branch,omitempty"`
 	}
 	PRMessage struct {
 		Title string `json:"title"`
@@ -394,7 +405,8 @@ type (
 	// rebase), or with PRActUpdateBranch, rebase to rebase the branch;
 	// DeleteBranch deletes the branch once merged; Head is the commit the
 	// user saw it at, which a merge merges at alone, and runs are approved
-	// of alone.
+	// of alone. A merge of one in a stack takes each open one below it too,
+	// which With must name, or it is refused.
 	PRActionParams struct {
 		Pane         string `json:"pane"`
 		Dir          string `json:"dir,omitempty"`
@@ -404,15 +416,20 @@ type (
 		Method       string `json:"method,omitempty"`
 		DeleteBranch bool   `json:"deleteBranch,omitempty"`
 		Head         string `json:"head,omitempty"`
+		With         []int  `json:"with,omitempty"`
 	}
 	// PRActionResult is what came of an action: the URL of the pull
 	// request a revert opened, how many runs were approved, and, read
 	// after it, what the pull request's actions depend on now; nil when
-	// it couldn't be read.
+	// it couldn't be read. Queued: the merge waits in the base's merge
+	// queue. Note says what of the action couldn't be done, as a branch
+	// not deleted.
 	PRActionResult struct {
 		URL      string     `json:"url,omitempty"`
 		Approved int        `json:"approved,omitempty"`
 		State    *PRActions `json:"state,omitempty"`
+		Queued   bool       `json:"queued,omitempty"`
+		Note     string     `json:"note,omitempty"`
 	}
 	// PRActions is what a pull request's actions depend on: its state
 	// (OPEN, CLOSED or MERGED), whether it merges as it is (Mergeable:
@@ -440,6 +457,8 @@ type (
 		CanUpdateBranch  bool     `json:"canUpdateBranch,omitempty"`
 		CanDeleteBranch  bool     `json:"canDeleteBranch,omitempty"`
 		PendingRuns      int      `json:"pendingRuns,omitempty"`
+		// Stack is the stack it is in, nil for none.
+		Stack *PRStack `json:"stack,omitempty"`
 	}
 )
 

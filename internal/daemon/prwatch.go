@@ -74,6 +74,17 @@ type prWatch struct {
 	Since    int64    `json:"since,omitempty"`
 	Wakes    int      `json:"wakes,omitempty"`
 	Pending  []string `json:"pending,omitempty"`
+	// Stack is what it was told of the stack its pull request is in: Failed,
+	// the heads whose checks failed, by the pull requests that no session of
+	// their own watches; Update, the state it was asked to update; Seen, one
+	// that needs it, as the last look found it.
+	Stack stackWatch `json:"stack,omitzero"`
+}
+
+type stackWatch struct {
+	Failed map[int]string `json:"failed,omitempty"`
+	Update string         `json:"update,omitempty"`
+	Seen   string         `json:"seen,omitempty"`
 }
 
 // link is the session's pull request, as the state tells it, nil for
@@ -140,11 +151,13 @@ type prSession struct {
 	git   *proto.GitInfo // of the pane the agent is in, else the focused one
 	agent *pane          // the agent's pane, nil for none
 	ready bool           // the agent is at its prompt
+	// review: the session reviews its pull request, and doesn't work on it.
+	review bool
 }
 
 // prSessionLocked takes what the watch needs of a session; d.mu is held.
 func prSessionLocked(s *session) prSession {
-	ps := prSession{id: s.id, ps: s.pr}
+	ps := prSession{id: s.id, ps: s.pr, review: s.review != nil}
 	order := slices.Clone(s.panes)
 	// The focused pane first, as the one the user means.
 	slices.SortStableFunc(order, func(a, b *pane) int {
@@ -186,12 +199,20 @@ func (w *prWatcher) look(now time.Time) {
 	for _, s := range d.sessions {
 		list = append(list, prSessionLocked(s))
 	}
+	// The pull requests sessions work on, by their repositories.
+	worked := map[string][]int{}
+	for _, s := range list {
+		if l := s.ps.link(); l != nil && l.Open() && !s.review {
+			slug := strings.ToLower(l.Slug)
+			worked[slug] = append(worked[slug], l.Number)
+		}
+	}
 	d.mu.Unlock()
 	for _, s := range list {
 		w.deliver(s)
 		w.find(s, now)
 		if wake != "off" {
-			w.watch(s, wake, now)
+			w.watch(s, wake, now, worked)
 		}
 	}
 }
@@ -348,7 +369,7 @@ func branchPR(ctx context.Context, root, branch string) (*proto.SessionPR, error
 
 // watch looks at the session's open pull request, when it is due, and
 // has the agent told what is new.
-func (w *prWatcher) watch(s prSession, wake string, now time.Time) {
+func (w *prWatcher) watch(s prSession, wake string, now time.Time, worked map[string][]int) {
 	var cur prState
 	w.d.mu.Lock()
 	if s.ps != nil {
@@ -387,6 +408,15 @@ func (w *prWatcher) watch(s prSession, wake string, now time.Time) {
 	}
 	me := w.viewer(ctx, dir, repo)
 	next, watch, msg := watched(link, cur.Watch, got, lines, me, wake, now)
+	if got.State == "OPEN" && !s.review {
+		if st := w.stack(ctx, dir, link, repo); st != nil {
+			var news string
+			watch.Stack, news = stackNews(link, *st, worked[strings.ToLower(link.Slug)], watch.Stack)
+			msg = strings.TrimSpace(msg + "\n\n" + news)
+		} else {
+			watch.Stack = stackWatch{}
+		}
+	}
 	w.update(s.id, func(ps *prState) (*prState, bool) {
 		// Unlinked, or linked anew, while gh was asked.
 		if ps == nil || ps.Link != link {

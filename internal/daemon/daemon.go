@@ -96,8 +96,10 @@ type Daemon struct {
 	launchMu sync.Mutex
 	fetchMu  sync.Mutex
 	fetches  map[string]*refFetch
-	prw      *prWatcher // the sessions' pull requests' watch (prwatch.go)
-	mail     mailbox    // the messages on their way to agents (deliver.go)
+	// sameChanges are sameChange's answers, which stay as they are.
+	sameChanges sync.Map
+	prw         *prWatcher // the sessions' pull requests' watch (prwatch.go)
+	mail        mailbox    // the messages on their way to agents (deliver.go)
 	// reports are what orchestrators hear of their children
 	// (orchestrator.go).
 	reports reports

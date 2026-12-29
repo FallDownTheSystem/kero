@@ -215,6 +215,9 @@ func (a *App) gitMenu(m *ui.Menu, s *proto.Session, pane *proto.Pane) {
 	if m.Item(locales.GitNewBranch()).Chosen() {
 		a.askNewBranch(id, root, "", "")
 	}
+	if m.Item(locales.GitNewBranchOnTop()).Disabled(g.Branch == "" || g.Branch == g.Default).Chosen() {
+		a.askBranchOnTop(id, root, g.Branch, true)
+	}
 	if m.Item(locales.GitUndoCommit()).Disabled(g.Head == "").Chosen() {
 		a.confirm = &confirmation{open: true, title: locales.GitUndoCommitTitle(), detail: locales.GitUndoCommitDetail(),
 			action: locales.GitUndoCommit(), run: func() { a.runGit(id, root, proto.GitOpParams{Op: "undo"}, locales.GitUndoCommit(), nil) }}
@@ -232,16 +235,29 @@ func (a *App) askNewBranch(pane, root, start, at string) {
 		detail = locales.GitNewBranchAt(at)
 	}
 	a.askName(locales.GitNewBranchTitle(), detail, locales.GitBranchName(), "", locales.GitCreateBranch(), func(name string) {
-		a.createBranch(pane, root, name, start)
+		a.createBranch(pane, root, name, start, "")
+	})
+}
+
+// askBranchOnTop asks the name of a branch stacked on on, HEAD's when
+// here, to make and check out: its pull request goes into on's.
+func (a *App) askBranchOnTop(pane, root, on string, here bool) {
+	start := on
+	if here {
+		start = ""
+	}
+	a.askName(locales.GitNewBranchTitle(), locales.GitNewBranchOnTopDetail(on), locales.GitBranchName(), "", locales.GitCreateBranch(), func(name string) {
+		a.createBranch(pane, root, name, start, on)
 	})
 }
 
 // createBranch makes a branch at start and checks it out: from HEAD, as
 // its files are, which waits for no agent; from another commit, which
-// changes them, as a switch does.
-func (a *App) createBranch(pane, root, name, start string) {
+// changes them, as a switch does. on is the branch it is stacked on, ""
+// for none.
+func (a *App) createBranch(pane, root, name, start, on string) {
 	run := func() {
-		a.runGit(pane, root, proto.GitOpParams{Op: "createBranch", Name: name, Rev: start, Checkout: true}, locales.GitCreateNamed(name), nil)
+		a.runGit(pane, root, proto.GitOpParams{Op: "createBranch", Name: name, Rev: start, Checkout: true, StackOn: on}, locales.GitCreateNamed(name), nil)
 	}
 	if start == "" {
 		run()
@@ -505,7 +521,7 @@ func (a *App) branchPopover(c *ui.Context, pal *palette, s *proto.Session, pane 
 			case pickCreate:
 				m.open = false
 				name := r.name
-				a.defer_(func() { a.createBranch(pane.ID, pane.Git.Root, name, "") })
+				a.defer_(func() { a.createBranch(pane.ID, pane.Git.Root, name, "", "") })
 			// A click shows the commit, the switcher staying open to show
 			// another; what acts closes it.
 			case pickStash:
@@ -703,6 +719,10 @@ func (a *App) branchMenuItems(m *ui.Menu, s *proto.Session, pane *proto.Pane, b 
 	if m.Item(locales.GitNewBranchFrom()).Chosen() {
 		a.side.git.menu.open = false
 		a.askNewBranch(id, root, b.Name, b.Name)
+	}
+	if m.Item(locales.GitNewBranchOnTop()).Disabled(b.Remote || b.Tag || b.Name == pane.Git.Default).Chosen() {
+		a.side.git.menu.open = false
+		a.askBranchOnTop(id, root, b.Name, b.Current)
 	}
 	if m.Item(locales.GitOpenInWorktree()).Disabled(b.Current || b.Worktree != "" || b.Tag).Chosen() {
 		a.side.git.menu.open = false

@@ -888,6 +888,9 @@ type (
 		// branch of its own name.
 		PushRemote string `json:"pushRemote,omitempty"`
 		PushBranch string `json:"pushBranch,omitempty"`
+		// StackOn is the branch the worktree's new branch is stacked on,
+		// which its pull request goes into (GitOpParams.StackOn).
+		StackOn string `json:"stackOn,omitempty"`
 		// Review marks the session as the review of a pull request
 		// (Session.Review).
 		Review *PRReviewRef `json:"review,omitempty"`

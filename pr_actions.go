@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -93,7 +95,17 @@ func (a *App) prAct(pane, dir, remote string, pr proto.PullRequest, g *prPage, p
 			}
 			switch p.Op {
 			case proto.PRActMerge:
-				a.toast(locales.PrsDoneMerged(pr.Number))
+				all := numbered(append(slices.Clone(p.With), pr.Number))
+				switch {
+				case res.Note != "":
+					a.toast(locales.PrsStackMergedNote(all, res.Note))
+				case res.Queued:
+					a.toast(locales.PrsStackQueued(all))
+				case len(p.With) > 0:
+					a.toast(locales.PrsStackDone(all))
+				default:
+					a.toast(locales.PrsDoneMerged(pr.Number))
+				}
 			case proto.PRActAutoMerge:
 				a.toast(locales.PrsDoneAutoMerge(pr.Number))
 			case proto.PRActRevert:
@@ -172,6 +184,58 @@ func (a *App) askMerge(pane, dir, remote, slug string, pr proto.PullRequest, g *
 	}()
 }
 
+// stackTakes are the pull requests a merge of st's takes, it the last and
+// those below it in its stack; none for one in no stack.
+func stackTakes(st *proto.PRActions) []proto.PRLayer {
+	if st.Stack == nil {
+		return nil
+	}
+	for _, l := range st.Stack.Open() {
+		if l.Head == st.Head {
+			return st.Stack.UpTo(l.Number)
+		}
+	}
+	return nil
+}
+
+// needsUpdate tells a pull request whose stack keeps it from merging until
+// it is updated.
+func needsUpdate(st *proto.PRActions) bool {
+	return st.State == "OPEN" && slices.ContainsFunc(stackTakes(st), func(l proto.PRLayer) bool { return l.Behind })
+}
+
+// stackMergeNote is mergeNote's of what the stack adds to it: "" for
+// nothing.
+func stackMergeNote(st *proto.PRActions) (note string, ok bool) {
+	takes := stackTakes(st)
+	for _, l := range takes {
+		if l.Behind {
+			return locales.PrsStackBelowBehind(l.Number), false
+		}
+	}
+	if len(takes) < 2 {
+		return "", true
+	}
+	below := takes[:len(takes)-1]
+	for _, l := range below {
+		switch {
+		case l.Draft:
+			return locales.PrsStackBelowDraft(l.Number), false
+		case l.MergeState == "DIRTY":
+			return locales.PrsStackBelowConflicts(l.Number), false
+		}
+	}
+	for _, l := range below {
+		if !l.Ready() {
+			return locales.PrsStackBelowWaiting(l.Number), true
+		}
+	}
+	if st.MergeState == "CLEAN" || st.MergeState == "HAS_HOOKS" {
+		return locales.PrsStackReadyWith(numbered(layerNumbers(below))), true
+	}
+	return "", true
+}
+
 // mergeNote says whether a pull request merges as it is, and why not; ok
 // is false when it can't merge at all, as with conflicts.
 func mergeNote(st *proto.PRActions) (note string, ok bool) {
@@ -188,6 +252,9 @@ func mergeNote(st *proto.PRActions) (note string, ok bool) {
 		return locales.PrsMergeConflicts(st.Base), false
 	case st.AutoMerge != "":
 		return locales.PrsAutoMergeOn(methodName(st.AutoMerge)), true
+	}
+	if note, ok := stackMergeNote(st); note != "" {
+		return note, ok
 	}
 	switch st.MergeState {
 	case "CLEAN", "HAS_HOOKS":
@@ -224,13 +291,27 @@ func (a *App) prMergeView(c *ui.Context, pal *palette) {
 	ui.DialogBase(c.Key("pr-merge"), &m.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
 		title := locales.PrsMergeTitle(m.pr.Number)
+		var takes []proto.PRLayer
+		if m.st != nil {
+			takes = stackTakes(m.st)
+		}
+		merge := mergeLabel(m.method)
+		if len(takes) > 1 {
+			title = locales.PrsStackMergeTitle(len(takes), m.st.Stack.Base)
+			merge = locales.PrsStackMergeButton(len(takes), merge)
+		}
 		// As wide as its buttons on one line, as confirmDialog is.
 		winW, _ := c.Size()
-		labels, keys := []string{locales.CommonCancel(), locales.PrsEnableAutoMerge(), mergeLabel(m.method)}, []string{"esc", "", "↩"}
+		labels, keys := []string{locales.CommonCancel(), locales.PrsEnableAutoMerge(), merge}, []string{"esc", "", "↩"}
 		width := max(460, min(buttonsWidth(c, labels, keys)+44+1, winW-40))
 		floating(panel.Width(width).Padding(22).Gap(8).Radius(14).Background(pal.popover), pal).Label(title)
 		ui.Text(c, title).FontSize(15).FontWeight(650).TextColor(pal.text)
-		ui.Text(c, m.pr.Title).FontSize(13).FontWeight(550).TextColor(pal.textMuted).SingleLine().Ellipsis("…")
+		if len(takes) > 0 {
+			ui.Text(c, locales.PrsStackMergeDetail()).FontSize(12.5).TextColor(pal.textMuted).LineHeight(1.4)
+			mergeLayers(c, pal, m.st.Stack, takes)
+		} else {
+			ui.Text(c, m.pr.Title).FontSize(13).FontWeight(550).TextColor(pal.textMuted).SingleLine().Ellipsis("…")
+		}
 		st := m.st
 		switch {
 		case st == nil && m.err != "":
@@ -254,7 +335,11 @@ func (a *App) prMergeView(c *ui.Context, pal *palette) {
 				})
 			}
 			if ok && !st.DeleteOnMerge && st.CanDeleteBranch && !st.CrossRepo {
-				ui.Checkbox(c.Key("delete"), &m.deleteBranch, locales.PrsMergeDeleteBranch()).Margin(4, 0, 0, 0)
+				label := locales.PrsMergeDeleteBranch()
+				if len(takes) > 1 {
+					label = locales.PrsStackDeleteBranches(len(takes))
+				}
+				ui.Checkbox(c.Key("delete"), &m.deleteBranch, label).Margin(4, 0, 0, 0)
 			}
 			if ok && m.method != a.defaultMerge(m.slug, st.Methods) {
 				ui.Checkbox(c.Key("remember"), &m.remember, locales.PrsMergeRemember()).Margin(2, 0, 0, 0)
@@ -267,11 +352,11 @@ func (a *App) prMergeView(c *ui.Context, pal *palette) {
 			if !ok {
 				return
 			}
-			auto := st.AutoMergeAllowed && st.AutoMerge == "" && !mergeNow(st)
+			auto := st.Stack == nil && st.AutoMergeAllowed && st.AutoMerge == "" && !mergeNow(st)
 			if auto && button(c, "auto", locales.PrsEnableAutoMerge(), "", !mergeNow(st), pal) {
 				op = proto.PRActAutoMerge
 			}
-			if defaultButton(c, "ok", mergeLabel(m.method), "↩", !auto, pal) {
+			if defaultButton(c, "ok", merge, "↩", !auto, pal) {
 				op = proto.PRActMerge
 			}
 		})
@@ -285,11 +370,40 @@ func (a *App) prMergeView(c *ui.Context, pal *palette) {
 		if g != nil && a.side.pulls.page != g {
 			g = nil
 		}
-		a.prAct(m.pane, m.dir, m.remote, m.pr, g, proto.PRActionParams{Op: op, Method: m.method, DeleteBranch: m.deleteBranch, Head: m.st.HeadOID})
+		// Those the dialog named, which kerod merges with it alone.
+		var with []int
+		if takes := stackTakes(m.st); len(takes) > 0 {
+			with = layerNumbers(takes[:len(takes)-1])
+		}
+		a.prAct(m.pane, m.dir, m.remote, m.pr, g, proto.PRActionParams{Op: op, Method: m.method, DeleteBranch: m.deleteBranch, Head: m.st.HeadOID, With: with})
 	}
 	if !m.open {
 		a.prMerge = nil
 	}
+}
+
+// mergeLayers lists a stack in the merge's dialog: which of its open pull
+// requests merge, and which stay.
+func mergeLayers(c *ui.Context, pal *palette, st *proto.PRStack, takes []proto.PRLayer) {
+	open := st.Open()
+	// A long stack scrolls, with those that merge in view.
+	ui.Scroll(c.Key("layers")).MaxHeight(200).Margin(2, 0).Children(func() {
+		ui.Column(c).Padding(4).Radius(8).AlignItems(ui.Stretch).InsetShadow(0, 0, 0, 1, pal.text.Alpha(0.1)).Children(func() {
+			for i := len(open) - 1; i >= 0; i-- {
+				l, merges := open[i], i < len(takes)
+				fg, say, sc := pal.textFaint, locales.PrsStackStays(), pal.textFaint
+				if merges {
+					fg, say, sc = pal.text, locales.PrsStackMerges(), pal.accent
+				}
+				ui.Row(c.Key(l.Number)).Height(26).Padding(0, 6).Gap(7).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, prIcon).Size(14, 14).TextColor(sc).Shrink(0)
+					ui.Text(c, "#"+strconv.Itoa(l.Number)).FontSize(12).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Shrink(0)
+					ui.Text(c, l.Title).FontSize(12.5).TextColor(fg).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+					ui.Text(c, say).FontSize(11.5).FontWeight(550).TextColor(sc).SingleLine().Shrink(0)
+				})
+			}
+		})
+	})
 }
 
 // methodName is a merge method, as the dialog's choice names it.
@@ -343,6 +457,38 @@ func (a *App) askPRAct(pane, dir, remote string, pr proto.PullRequest, g *prPage
 	a.confirm = cf
 }
 
+// stackUpdateOp is the actions' Update Stack, which is no pr.action.
+const stackUpdateOp = "stack/update"
+
+// pageStack is the stack of a page's pull request, as its actions take it.
+func (a *App) pageStack(g *prPage) (stackAt, *stackGroup) {
+	at := stackAt{pane: g.pane, root: g.root, dir: g.dir, remote: g.remote, slug: g.repoSlug()}
+	if s := a.sessionOfPane(g.pane); s != nil {
+		at.session = s.ID
+	}
+	st := g.acts.st.Stack
+	gr := &stackGroup{st: st, key: a.stackKey(at, st)}
+	viewer := ""
+	if l := &a.side.pulls.pullsList; l.res != nil {
+		viewer = l.res.Viewer
+	}
+	gr.own = viewer != "" && strings.EqualFold(g.pr.Author, viewer) || slices.ContainsFunc(st.Layers, func(l proto.PRLayer) bool { return l.Worktree != "" })
+	return at, gr
+}
+
+func (a *App) updatePageStack(g *prPage) {
+	at, st := a.pageStack(g)
+	a.askUpdateStack(at, st, false)
+}
+
+func (a *App) pageStackBusy(g *prPage) bool {
+	if g.acts.st == nil || g.acts.st.Stack == nil {
+		return false
+	}
+	_, st := a.pageStack(g)
+	return a.side.pulls.stateOf(st.key).busy
+}
+
 // prActionsBar is the page's actions, under its title: whether it merges
 // and why not, its main action (Merge, Ready for Review, Reopen, Revert),
 // Approve Runs while a fork's runs wait, and the rest in a menu.
@@ -355,7 +501,13 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 		return
 	}
 	pr := g.pr
-	act := func(op string) { a.askPRAct(g.pane, g.dir, g.remote, pr, g, op, st) }
+	act := func(op string) {
+		if op == stackUpdateOp {
+			a.updatePageStack(g)
+			return
+		}
+		a.askPRAct(g.pane, g.dir, g.remote, pr, g, op, st)
+	}
 	ui.Row(c.Key("acts")).Gap(6).AlignItems(ui.Center).Wrap().Margin(2, 0, 0, 0).Children(func() {
 		note := ""
 		if st.State == "OPEN" {
@@ -366,7 +518,7 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 		}
 		// Room to read it: the buttons wrap under it before it narrows.
 		ui.Text(c, note).FontSize(12).TextColor(pal.textMuted).LineHeight(1.35).MinWidth(min(180, float32(len(note))*6)).Shrink(1).Grow(1)
-		if g.acts.busy != "" {
+		if g.acts.busy != "" || a.pageStackBusy(g) {
 			ui.Spinner(c).Size(12, 12).Margin(0, 4, 0, 0)
 		}
 		if st.PendingRuns > 0 && st.CanWrite && st.State == "OPEN" {
@@ -380,8 +532,13 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 			label, op = locales.PrsMarkReady(), proto.PRActReady
 		case st.State == "OPEN" && st.AutoMerge != "" && st.CanWrite:
 			label, op = locales.PrsDisableAutoMerge(), proto.PRActDisableAutoMerge
+		case needsUpdate(st) && st.CanWrite:
+			label, op = locales.PrsStackUpdateMenu(), stackUpdateOp
 		case st.State == "OPEN" && st.CanWrite:
 			label, op = mergeLabel(a.defaultMerge(g.repoSlug(), st.Methods)), proto.PRActMerge
+			if n := len(stackTakes(st)); n > 1 {
+				label = locales.PrsStackMergeButton(n, label) + "…"
+			}
 		case st.State == "CLOSED" && st.CanUpdate:
 			label, op = locales.PrsReopenPR(), proto.PRActReopen
 		case st.State == "MERGED" && st.HeadExists && st.CanDeleteBranch:
@@ -389,7 +546,7 @@ func (a *App) prActionsBar(c *ui.Context, pal *palette, g *prPage) {
 		case st.State == "MERGED" && st.CanWrite:
 			label, op = locales.PrsRevert(), proto.PRActRevert
 		}
-		if op != "" && sizedButton(c, "main", label, "", op == proto.PRActMerge || op == proto.PRActReady, 26, 6, pal) && g.acts.busy == "" {
+		if op != "" && sizedButton(c, "main", label, "", op == proto.PRActMerge || op == proto.PRActReady || op == stackUpdateOp, 26, 6, pal) && g.acts.busy == "" {
 			if op == proto.PRActMerge {
 				a.askMerge(g.pane, g.dir, g.remote, g.repoSlug(), pr, g, st)
 			} else {
@@ -445,15 +602,24 @@ func (a *App) prActionItems(m *ui.Menu, st *proto.PRActions, main string, act fu
 	switch st.State {
 	case "OPEN":
 		if st.CanWrite && !st.Draft {
-			item(proto.PRActMerge, locales.PrsMergeMenu())
+			if !needsUpdate(st) {
+				item(proto.PRActMerge, locales.PrsMergeMenu())
+			}
 			switch {
 			case st.AutoMerge != "":
 				item(proto.PRActDisableAutoMerge, locales.PrsDisableAutoMerge())
-			case st.AutoMergeAllowed && !mergeNow(st):
+			case st.AutoMergeAllowed && !mergeNow(st) && st.Stack == nil:
 				item(proto.PRActAutoMerge, locales.PrsEnableAutoMergeMenu())
 			}
 		}
-		if st.CanUpdateBranch {
+		if st.Stack != nil {
+			// GitHub's own would merge the base into it, which a stack doesn't
+			// merge with.
+			if st.CanWrite && len(outdated(st.Stack)) > 0 {
+				group()
+				item(stackUpdateOp, locales.PrsStackUpdateMenu())
+			}
+		} else if st.CanUpdateBranch {
 			group()
 			item(proto.PRActUpdateBranch, locales.PrsUpdateBranch())
 			item(proto.PRActUpdateBranch+"/rebase", locales.PrsUpdateBranchRebase())
@@ -488,14 +654,15 @@ func (a *App) prActionItems(m *ui.Menu, st *proto.PRActions, main string, act fu
 
 // pullRowActions are a list row's actions, in its menu: of an open pull
 // request, as the list knows it, which GitHub refuses of those the user
-// may not do. Merge reads the rest in its dialog.
-func (a *App) pullRowActions(m *ui.Menu, pane *proto.Pane, dir, remote, slug string, pr proto.PullRequest) {
+// may not do. Merge reads the rest in its dialog. One stacked on GitHub is
+// updated with its stack alone.
+func (a *App) pullRowActions(m *ui.Menu, pane *proto.Pane, dir, remote, slug string, pr proto.PullRequest, stacked bool) {
 	act := func(op string) { a.askPRAct(pane.ID, dir, remote, pr, nil, op, nil) }
 	m.Separator()
 	if !pr.Draft && m.Item(locales.PrsMergeMenu()).Chosen() {
 		a.askMerge(pane.ID, dir, remote, slug, pr, nil, nil)
 	}
-	if m.Item(locales.PrsUpdateBranch()).Chosen() {
+	if !stacked && m.Item(locales.PrsUpdateBranch()).Chosen() {
 		act(proto.PRActUpdateBranch)
 	}
 	if pr.Draft {

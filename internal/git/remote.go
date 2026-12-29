@@ -50,12 +50,23 @@ func (r Repo) RemoteDefault(remote string) string {
 // refs/remotes/<remote>/<name>. It leaves out git's own maintenance after
 // a fetch, which Git for Windows runs before the fetch returns.
 func (r Repo) FetchRef(ctx context.Context, remote, src, dst string) error {
-	for _, s := range []string{remote, src, dst} {
+	return r.FetchRefs(ctx, remote, [][2]string{{src, dst}})
+}
+
+// FetchRefs fetches several refs at once, as FetchRef does each: src, dst.
+func (r Repo) FetchRefs(ctx context.Context, remote string, refs [][2]string) error {
+	args := []string{"fetch", "--no-tags", "--no-auto-gc", remote}
+	names := []string{remote}
+	for _, f := range refs {
+		names = append(names, f[0], f[1])
+		args = append(args, "+"+f[0]+":"+f[1])
+	}
+	for _, s := range names {
 		if s == "" || strings.HasPrefix(s, "-") || strings.ContainsAny(s, " :\x00\n~^?*[\\") {
 			return errors.New("not a ref to fetch: " + s)
 		}
 	}
-	_, err := r.write(ctx, "", nil, "fetch", "--no-tags", "--no-auto-gc", remote, "+"+src+":"+dst)
+	_, err := r.write(ctx, "", nil, args...)
 	return err
 }
 

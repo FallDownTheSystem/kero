@@ -2576,6 +2576,193 @@
     }
   },
   "prsDoneBranchDeleted": "Deleted {branch}",
+  "prsStackOf": "Stack of {count}",
+  "@prsStackOf": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackBranches": "{count, plural, one {# branch} other {# branches}}",
+  "prsStackReady": "{count} ready",
+  "@prsStackReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackLoose": "not linked",
+  "prsStackMergedN": "{count} merged",
+  "@prsStackMergedN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackOptions": "Stack Options",
+  "prsStackPlace": "{index} of {count}",
+  "@prsStackPlace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackReview": "Review Stack…",
+  "prsStackReviewTitle": "Review a stack of {count}",
+  "@prsStackReviewTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackReviewDetail": "One agent reviews them from the bottom up and leaves its comments on the pull request each belongs to.",
+  "prsStackReviewStarted": "Reviewing {count} pull requests in the background. The list shows when each review is ready.",
+  "@prsStackReviewStarted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackNewTop": "New Pull Request on Top…",
+  "prsStackNewTopTitle": "New pull request on top of {on}",
+  "prsStackNewTopDetail": "Kero starts a session in a new worktree, on a new branch that starts from {branch}. It joins the stack once you create its pull request.",
+  "prsStackOpenN": "Open {count, plural, one {# PR} other {# PRs}}…",
+  "prsStackLink": "Link as Stack",
+  "prsStackLinked": "Linked as a stack on GitHub",
+  "prsStackLinkFailed": "Couldn't link the stack: {error}",
+  "prsStackUpdate": "Update",
+  "prsStackUpdateMenu": "Update Stack",
+  "prsStackUpdateTrunk": "Update Stack onto {base}",
+  "prsStackMergeN": "Merge {count}…",
+  "@prsStackMergeN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackBehind": "{moved} can't merge yet: missing the newest commit of #{below}.",
+  "@prsStackBehind": {
+    "placeholders": {
+      "below": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackStale": "GitHub has newer commits of {branches} than this repository.",
+  "prsStackUpdated": "Stack updated. Pushed {branches}.",
+  "prsStackCurrent": "The stack is up to date",
+  "prsStackFailed": "Couldn't update the stack: {error}",
+  "prsStackConflict": "#{number} conflicts with {onto} in {files}. Nothing was changed or pushed.",
+  "@prsStackConflict": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackNotYours": "Update someone else's stack?",
+  "prsStackNotYoursDetail": "This rewrites {branches} on GitHub, which none of your worktrees have.",
+  "prsStackToolTitle": "Install GitHub's stack tool?",
+  "prsStackToolDetail": "Update moves the branches with gh stack, an extension of the GitHub CLI made by GitHub. It isn't installed on {host}. GitHub's page of the pull request can also rebase the stack.",
+  "prsStackNeedsUpdate": "Needs update",
+  "prsStackConflicts": "Conflicts",
+  "prsStackReadyState": "Ready",
+  "prsStackWaiting": "Waiting",
+  "prsStackNotPushed": "not pushed",
+  "prsStackCheckedOut": "checked out",
+  "prsStackMergeTitle": "Merge {count} pull requests into {base}?",
+  "@prsStackMergeTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackMergeDetail": "They merge together, the lowest first, or not at all.",
+  "prsStackMerges": "merges",
+  "prsStackStays": "stays open",
+  "prsStackMergeButton": "{method} {count}",
+  "@prsStackMergeButton": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackDeleteBranches": "Delete the {count} branches after merging",
+  "@prsStackDeleteBranches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackDone": "Merged {numbers}",
+  "prsStackQueued": "{numbers} in the merge queue",
+  "prsStackMergedNote": "Merged {numbers}, but {note}",
+  "prsStackReadyWith": "Ready to merge, with {below} below it.",
+  "prsStackBelowBehind": "Update the stack first: #{number} lacks the newest commit of the one below it.",
+  "@prsStackBelowBehind": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackBelowDraft": "#{number} below it is a draft.",
+  "@prsStackBelowDraft": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackBelowConflicts": "#{number} below it has conflicts.",
+  "@prsStackBelowConflicts": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackBelowWaiting": "#{number} below it is waiting on required reviews or checks.",
+  "@prsStackBelowWaiting": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStacksOn": "Stacks on #{number}. Creating it adds it to that stack, or makes a stack of the two.",
+  "@prsStacksOn": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prsStackNotLinked": "Opened, but not linked as a stack: {error}",
+  "prsStackFormTitle": "New stack into {base}",
+  "prsStackFormDetail": "Each pull request has only its own branch's changes. Untick one to leave it, and those above it, for later.",
+  "prsStackOnTopOf": "On top of {numbers}.",
+  "prsStackEmpty": "No commits of its own yet.",
+  "prsStackCreateN": "Create {count, plural, one {# Pull Request} other {# Pull Requests}}",
+  "prsStackCreateDrafts": "Create as Drafts",
+  "prsStackCreateTip": "Push the branches, open their pull requests from the bottom up, and link them as a stack",
+  "prsStackOpened": "Opened {numbers} as a stack",
+  "prsStackSome": "Opened {numbers}. The next one failed: {error}",
+  "gitNewBranchOnTop": "New Branch on Top…",
+  "gitNewBranchOnTopDetail": "Starts from {branch}. Its pull request will go into {branch}, as the next of a stack.",
   "prsSetupMerge": "Default merge method",
   "prsSetupMergeAuto": "GitHub's",
   "prsSetupMergeHint": "How Merge merges this repository's pull requests. GitHub's is the first the repository allows of squash, merge commit and rebase.",

@@ -30,6 +30,11 @@ of the repository of the folder you run kero in (else of your pane's),
 which works outside Kero's panes too; with no draft yet, ask the user to
 click Start Draft on it in Kero.
 
+For a review of a stack, each pull request has a draft of its own: give
+--pr with every command. Your worktree has the top one's head. A lower
+one's lines are those at its own head: gh pr diff 41 shows its change,
+and git show origin/<its branch>:<path> a file as it has it.
+
 ## Write a review guide of a pull request
 
 A review guide is a tour of a pull request that the user reads in Kero's

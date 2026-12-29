@@ -300,6 +300,16 @@ kero pr checkout 123                       # そのブランチをここに。�
 kero pr checkout 123 --worktree -- claude  # 専用のワークツリーで新しいセッション。その ID を出力
 ```
 
+スタックしたプルリクエスト（[スタック](./pull-requests.md#stacks)）:
+
+```sh
+kero pr stack 42                       # 含まれるスタック、それぞれの状態、必要な操作
+kero pr stack update 42                # 各ブランチを下のブランチの上に戻してプッシュ。--trunk、--keep、--continue、--abort
+kero pr stack open parser printer      # 積み重ねたブランチのプルリクエストをドラフトで作成。--on 41 でその上に
+kero pr stack link 41 42               # 互いに向けたオープンなものをスタックにする
+kero pr merge 43 --with 41,42          # 1 件のマージは下のものも含む。--with で指定
+```
+
 そのプルリクエストを持つワークツリーがすでにあれば、それをそのまま使います: `kero pr checkout` はその場所を伝え、`--worktree` ならそこで動いているセッションを出力し、なければそこでセッションを始めます。
 
 ## 構成とセットアップ

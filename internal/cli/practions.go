@@ -34,7 +34,7 @@ var prActionCommands = map[string]string{
 // the repository of the pane it runs in.
 func prActionCommand(c *client.Client, args []string) error {
 	sub := args[0]
-	f, err := parse(args[1:], map[string]string{"remote": "remote", "head": "head", "name": "name", "n": "name"},
+	f, err := parse(args[1:], map[string]string{"remote": "remote", "head": "head", "with": "with", "name": "name", "n": "name"},
 		map[string]string{"json": "json", "merge": "merge", "squash": "squash", "rebase": "rebase", "auto": "auto",
 			"disable-auto": "disable-auto", "delete-branch": "delete-branch", "worktree": "worktree"})
 	if err != nil {
@@ -88,6 +88,14 @@ func prActionCommand(c *client.Client, args []string) error {
 			}
 		}
 		p.DeleteBranch = f.set["delete-branch"]
+		// Those below it in its stack, which kerod has the caller name.
+		for _, v := range strings.FieldsFunc(f.vals["with"], func(r rune) bool { return r == ',' || r == ' ' || r == '#' }) {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return usageErr("--with takes the numbers of the pull requests below it, as --with 41,42, not %q", v)
+			}
+			p.With = append(p.With, n)
+		}
 		switch {
 		case f.set["auto"] && f.set["disable-auto"]:
 			return usageErr("kero pr merge takes --auto or --disable-auto, not both")
@@ -114,8 +122,17 @@ func prActionCommand(c *client.Client, args []string) error {
 		fmt.Printf("#%d merges once its requirements are met\n", number)
 	case proto.PRActDisableAutoMerge:
 		fmt.Printf("#%d no longer merges by itself\n", number)
+	case proto.PRActMerge:
+		all, how := numberList(append(p.With, number)), "merged"
+		if res.Queued {
+			how = "in the merge queue"
+		}
+		fmt.Printf("%s %s\n", all, how)
+		if res.Note != "" {
+			fmt.Println("But " + res.Note)
+		}
 	default:
-		fmt.Printf("#%d %s\n", number, map[string]string{"merge": "merged", "ready": "is ready for review", "draft": "is a draft again",
+		fmt.Printf("#%d %s\n", number, map[string]string{"ready": "is ready for review", "draft": "is a draft again",
 			"close": "closed", "reopen": "reopened", "update-branch": "has its branch updated", "delete-branch": "has its branch deleted"}[sub])
 	}
 	printPRActions(number, res.State)
@@ -151,6 +168,13 @@ func printPRActions(number int, a *proto.PRActions) {
 		parts = append(parts, "you may not merge it")
 	}
 	fmt.Println(strings.Join(parts, "; "))
+	if a.Stack != nil {
+		var on []string
+		for _, l := range a.Stack.Layers {
+			on = append(on, fmt.Sprintf("#%d", l.Number))
+		}
+		fmt.Printf("in a stack, from the bottom up: %s (kero pr stack)\n", strings.Join(on, ", "))
+	}
 }
 
 // prCheckoutCommand runs kero pr checkout: the pull request's branch,

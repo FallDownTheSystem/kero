@@ -65,6 +65,10 @@ type pullsState struct {
 	// shown in the list's place while set.
 	form *prForm
 	page *prPage
+	// open is the form of a stack's pull requests to open, in the viewer as
+	// form is, and stacks what the user did with each stack, by its key.
+	open   *stackForm
+	stacks map[string]*stackState
 }
 
 // pullsCached is a list as last fetched.
@@ -155,6 +159,8 @@ func (a *App) prViewer(c *ui.Context, pal *palette, s *proto.Session, width floa
 		show = func() { a.prFormView(c, pal, s, pane, width) }
 	case ps.page != nil && ps.page.pane == pane.ID && ps.page.root == pane.Git.Root:
 		show = func() { a.prPageView(c, pal, s, pane, width) }
+	case ps.open != nil && ps.open.pane == pane.ID && ps.open.root == pane.Git.Root:
+		show = func() { a.stackFormView(c, pal) }
 	}
 	if show == nil {
 		sid := s.ID
@@ -193,6 +199,9 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 	}
 	if g := ps.page; g != nil && (g.pane != pane.ID || g.root != pane.Git.Root) {
 		ps.page = nil
+	}
+	if f := ps.open; f != nil && (f.pane != pane.ID || f.root != pane.Git.Root) {
+		ps.open = nil
 	}
 	h := a.hostOf(pane.ID)
 	key := pullsKey(h, pane.Git.Root, ps.remote, ps.filter)
@@ -255,7 +264,7 @@ func (a *App) pullsView(c *ui.Context, pal *palette, s *proto.Session, width flo
 	})
 
 	// With nothing to list, why not has the view to itself.
-	if len(dirs) == 0 && !slices.ContainsFunc(items, func(it pullsItem) bool { return it.pr != nil }) {
+	if len(dirs) == 0 && !slices.ContainsFunc(items, func(it pullsItem) bool { return it.pr != nil || it.stack != nil }) {
 		switch {
 		case ps.err != "" && res == nil:
 			a.sideMessage(c, pal, locales.PrsCantList(), ps.err)
@@ -587,6 +596,9 @@ type prReview struct {
 	// fetched closes once the fetch made as the dialog opened ended, nil
 	// for none.
 	fetched chan struct{}
+	// stack are the pull requests one agent reviews together, the lowest
+	// first, pr the top one; none for pr alone.
+	stack []int
 }
 
 // reviewExisting is a review in the worktree of an earlier one, as
@@ -599,6 +611,9 @@ func (a *App) askReview(s *proto.Session, pane *proto.Pane, dir, remote, slug st
 		mode = reviewWorktree
 	}
 	setup := a.reviewSetup(slug)
+	if st := a.stackOf(a.hostOf(pane.ID), dir, slug, pr.Number); st != nil {
+		setup.Prompt += "\n\n" + stackNote(st, pr.Number)
+	}
 	ticket := prTicket(pr)
 	w := &prReview{open: true, mode: mode, session: s.ID, pane: pane.ID, dir: dir, remote: remote, slug: slug, pr: pr,
 		template: setup.Prompt, ticket: ticket, asksTicket: strings.Contains(setup.Prompt, "{ticket}") && ticket == "",
@@ -683,6 +698,9 @@ func (a *App) prReviewView(c *ui.Context, pal *palette) {
 		if w.guide {
 			title = locales.PrsGuideTitle(w.pr.Number)
 		}
+		if len(w.stack) > 0 {
+			title = locales.PrsStackReviewTitle(len(w.stack))
+		}
 		floating(panel.Width(520).Padding(22).Gap(8).Radius(14).Background(pal.popover), pal).Label(title)
 		ui.Text(c, title).FontSize(15).FontWeight(650).TextColor(pal.text)
 		where := map[string]string{reviewWorktree: locales.PrsReviewWorktreeDetail(), reviewHere: locales.PrsReviewHereDetail(), reviewSession: locales.PrsReviewSessionDetail()}[w.mode]
@@ -690,7 +708,12 @@ func (a *App) prReviewView(c *ui.Context, pal *palette) {
 			short := a.hostOf(w.pane).shortDir(w.dir)
 			where = map[string]string{reviewWorktree: locales.PrsReviewWorktreeDirDetail(short), reviewSession: locales.PrsReviewSessionDirDetail(short)}[w.mode]
 		}
-		ui.Text(c, w.pr.Title).FontSize(13).FontWeight(550).TextColor(pal.textMuted).SingleLine().Ellipsis("…")
+		about := w.pr.Title
+		if len(w.stack) > 0 {
+			about = numbered(w.stack)
+			where = locales.PrsStackReviewDetail() + " " + where
+		}
+		ui.Text(c, about).FontSize(13).FontWeight(550).TextColor(pal.textMuted).SingleLine().Ellipsis("…")
 		if w.where == reviewExisting {
 			where = locales.PrsReviewExistingDetail(a.hostOf(w.pane).shortDir(w.worktree))
 		}
@@ -788,7 +811,8 @@ func (a *App) startReview(w *prReview) {
 		if cl == nil {
 			return
 		}
-		var p any = proto.PRReviewParams{Op: "start", Pane: prPane(pane.ID, w.dir), Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
+		start := proto.PRReviewParams{Op: "start", Pane: prPane(pane.ID, w.dir), Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
+		var p any = start
 		method, failed := "pr.review", locales.PrsDraftFailed
 		if w.guide {
 			p = proto.PRGuideParams{Op: "start", Pane: prPane(pane.ID, w.dir), Dir: w.dir, Remote: w.remote, Number: w.pr.Number, Agent: agent}
@@ -796,6 +820,13 @@ func (a *App) startReview(w *prReview) {
 		}
 		go func() {
 			err := cl.Call(method, p, nil)
+			// Those below it in a stack, whose drafts the agent writes too.
+			for _, n := range w.stack {
+				if err == nil && n != w.pr.Number {
+					start.Number = n
+					err = cl.Call(method, start, nil)
+				}
+			}
 			a.update(func() {
 				if err != nil {
 					a.toast(failed(err.Error()))
@@ -834,6 +865,10 @@ func (a *App) startReview(w *prReview) {
 		draft(ns.Panes[0].ID, nil)
 		if w.guide {
 			a.toast(locales.PrsGuideStarted(w.pr.Number))
+			return
+		}
+		if len(w.stack) > 0 {
+			a.toast(locales.PrsStackReviewStarted(len(w.stack)))
 			return
 		}
 		a.toast(locales.PrsReviewStarted(w.pr.Number))

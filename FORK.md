@@ -23,6 +23,13 @@ Files and History tabs) and its viewer card, rather than beside them:
   merges and conflicts, pull requests (shown in the viewer, and those of
   a project's additional directories, `kero projects add-dir`), and the
   History tab.
+- Stacked pull requests: a stack as a group in the Review tab, opened,
+  updated, reviewed and merged from there and by `kero pr stack`
+  (`internal/daemon/stack*.go`, `stack_view.go`, `stack_form.go`). `gh
+  stack` moves the branches, on throwaway ones in a worktree of kerod's
+  own, never its `sync` or `push` (github/gh-stack#380).
+  `KERO_GH_STACK=1 go test ./internal/daemon -run Stack` runs the update's
+  tests with the real one.
 - Assistants: agents of no project, with a name, a color, an avatar, a
   role and daily, weekly or start-up checks that kerod runs while it runs
   and catches up after, reporting to the user and to Ama (`kero
