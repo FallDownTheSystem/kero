@@ -517,7 +517,7 @@ const DefaultReviewPrompt = "Review pull request #{number}, \"{title}\" ({url}),
 	"First review it in full: read it with gh pr view {number} and gh pr diff {number}, and the code around what it changes. Look for bugs, risky changes and missing tests.\n\n" +
 	"Then write the comments you would leave for its author. Check each one against the code, and drop any that isn't true or that this change doesn't cause. " +
 	"Only then add them to the draft review with kero pr comment, each on the lines of the pull request's head it is about, and a short summary with kero pr summary (see kero's skill). " +
-	"Don't post anything: I read the draft, and post it myself."
+	"Don't post anything: I read the draft, and post it myself. Don't change the pull request either: commit and push nothing."
 
 // defaultReviewCommand starts the review agent when the repository's
 // setup has no command.

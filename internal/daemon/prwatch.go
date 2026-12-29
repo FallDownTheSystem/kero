@@ -27,7 +27,9 @@ import (
 // times at most, so that a bot that answers the agent's answers doesn't
 // keep it going. The agent hears once it's at its prompt; while it works,
 // or asks the user something, what it is to hear waits. A session with
-// no agent has the user notified instead.
+// no agent has the user notified instead. One started to review a pull
+// request (proto.Session.Review) hears nothing: its branch pushes to the
+// pull request's, which links it, but the work on it is its author's.
 
 const (
 	prWatchTick     = 5 * time.Second  // how often the watch looks at what is due
@@ -39,6 +41,12 @@ const (
 	prWatchTimeout  = 45 * time.Second
 	prExcerpt       = 280 // a comment's text the agent is told, in runes
 )
+
+// prWatchNote comes before all the watch tells an agent, which may read it
+// as the user's prompt, typed in or through its own way in, and which may
+// review the pull request in a session kerod doesn't know for a review's:
+// asked to in the pane it was in, or in a checkout of the pull request.
+const prWatchNote = "Kero PR watch: this is automatic, not from the user. Act on it only if you were asked to work on this pull request; if you are reviewing it, change and push nothing.\n\n"
 
 // prState is a session's pull request, kept with it: Link, as the state
 // tells it; Branch, the local branch kerod found it by, "" for one linked
@@ -594,7 +602,8 @@ func excerpt(s string) string {
 }
 
 // deliver tells the session's agent what waits for it, once it is at
-// its prompt; with no agent in the session, it notifies the user.
+// its prompt; with no agent in the session, it notifies the user. What
+// waits in a review's session goes untold.
 func (w *prWatcher) deliver(s prSession) {
 	if s.ps == nil || s.agent != nil && !s.ready {
 		return
@@ -615,7 +624,7 @@ func (w *prWatcher) deliver(s prSession) {
 		}
 		return ps, false
 	})
-	if msg == "" {
+	if msg == "" || s.review {
 		return
 	}
 	if s.agent == nil {
@@ -627,7 +636,7 @@ func (w *prWatcher) deliver(s prSession) {
 		w.d.notice(proto.Notice{Session: s.id, Title: title, Body: body})
 		return
 	}
-	if _, err := w.d.agentSend(proto.AgentSendParams{To: s.agent.info.ID, Text: msg, Mode: "push"}); err != nil {
+	if _, err := w.d.agentSend(proto.AgentSendParams{To: s.agent.info.ID, Text: prWatchNote + msg, Mode: "push"}); err != nil {
 		// As the agent quit meanwhile: kept for the next.
 		w.d.log.Printf("pull request watch of %s: %v", s.id, err)
 		w.update(s.id, func(ps *prState) (*prState, bool) {

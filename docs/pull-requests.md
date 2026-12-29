@@ -94,6 +94,8 @@ A session knows its pull request. Once the session's branch is pushed and has an
 
 While the session is open, Kero watches its pull request, every minute, and wakes the agent in the session with a message, [through its own way in](./agents.md#how-agents-get-keros-messages): when its checks fail, and when it can't merge for conflicts. The message starts "Kero PR watch:". The agent hears once it's at its prompt, never while it works or asks you something. Settings › Git sets what wakes it, `pr-watch-wake`: `all` also wakes it when the checks pass and when comments or reviews come, other than your own; `failures` only for failing checks and conflicts; `off`, nothing. Comments alone wake it 10 times at most for a pull request, so that a bot that answers the agent can't keep it going. In a session with no agent, Kero notifies you instead.
 
+A session that [reviews a pull request](#reviewing-with-an-agent) gets no such message, whatever `pr-watch-wake` says, as the work on it is its author's; its tooltip still says how the checks stand and whether it conflicts. Every message to another session starts by saying that it is automatic, not from you, and that an agent reviewing the pull request is to change and push nothing: Kero can't tell what you asked an agent of in a session of its own, as with **Review in Current Agent** or in a checkout.
+
 <a id="new-pull-request"></a>
 
 ## New pull request

@@ -6,7 +6,7 @@
       {
         "name": "kero",
         "command": __INBOX__,
-        "description": "a message for you from Kero, as if the user sent it; \\n in it are its line breaks"
+        "description": "a message for you from Kero, not from the user: act on it as it says, within what the user asked of you; \\n in it are its line breaks"
       }
     ]
   }

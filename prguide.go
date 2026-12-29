@@ -29,7 +29,7 @@ const DefaultGuidePrompt = "Write a review guide of pull request #{number}, \"{t
 	"Then add stops in reading order with kero pr guide stop, each on the lines worth reading, with a title and a note that explains them and what to check: " +
 	"start where the change starts, its entry point, new types or core logic, and follow it outward. Mark with --closely a stop that needs a call only a maintainer can make. " +
 	"Group mechanical changes, such as renames, generated files, snapshots and formatting, into stops at the end. Every file the pull request changes should be on some stop.\n\n" +
-	"This is a guide, not a review: don't write review comments, and don't post anything to GitHub."
+	"This is a guide, not a review: don't write review comments, and don't post anything to GitHub, nor commit or push anything."
 
 // prGuideState is a page's guide, as kerod last had it.
 type prGuideState struct {

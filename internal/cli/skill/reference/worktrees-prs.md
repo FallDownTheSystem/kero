@@ -42,10 +42,13 @@ kero worktree status tells whether a handoff would go.
 ## Your pull request
 
 Kero links your session to the pull request of its branch once you push
-it and open one, and watches it while the session is open: it types a
-message starting "Kero PR watch:" into your prompt when its checks fail,
-and, as the user set it, when they pass, when comments or reviews come,
-and when it has merge conflicts. Act on it as the user's request. Link
+it and open one, and watches it while the session is open: you get a
+message starting "Kero PR watch:" when its checks fail or it has merge
+conflicts, and, as the user set it, when the checks pass and when
+comments or reviews come. The message is Kero's, not the user's, even
+where it is typed into your prompt. Act on it when you were asked to work
+on that pull request. When you are reviewing it, the branch is its
+author's to fix: commit and push nothing, and don't offer to. Link
 another by hand, or see how it stands:
 
     kero pr link 123        # or its URL; with neither, the branch's
@@ -96,9 +99,9 @@ branch, then:
     kero pr stack update               # the ones above follow; all pushed
     kero pr stack update --trunk       # and the lowest onto the newest main
 
-Run it too when "Kero PR watch:" says the stack needs it, as after a
-merge. It takes your work committed. A conflict undoes all of it; to
-resolve one, --keep leaves it in a worktree whose folder it prints:
+Run it too when "Kero PR watch:" says a stack you work on needs it, as
+after a merge. It takes your work committed. A conflict undoes all of it;
+to resolve one, --keep leaves it in a worktree whose folder it prints:
 resolve it there, git add the files, then kero pr stack update
 --continue, or --abort. Don't run gh stack sync, push or submit, which can
 replace commits that only GitHub has, nor kero pr update-branch, whose

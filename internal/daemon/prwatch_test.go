@@ -1,10 +1,14 @@
 package daemon
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"kero/internal/git"
 	"kero/internal/github"
 	"kero/internal/proto"
 )
@@ -107,6 +111,129 @@ func TestParsePRURL(t *testing.T) {
 	for _, bad := range []string{"https://github.com/acme/web/issues/42", "https://gitlab.com/acme/web/pull/42", "42"} {
 		if _, _, ok := github.ParsePRURL(bad); ok {
 			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+// A review's session is linked to the pull request it reviews, as its
+// branch pushes there, but its agent hears nothing of the watch, nor the
+// user in its place: not of a conflict, checks or comments, nor what an
+// older kerod left waiting. The session that works on it hears all of it,
+// told first, whichever way the message comes, that Kero sent it and that
+// one who only reviews pushes nothing, as an agent asked to review in a
+// session that isn't marked so hears it too.
+func TestPRWatchLeavesReviewsAlone(t *testing.T) {
+	enterWait = 50 * time.Millisecond
+	t.Cleanup(func() { enterWait = 2 * time.Second })
+	d := testDaemon(t)
+	d.prw = newPRWatcher(d)
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	owner, typed := agentSession(t, d)
+	reviewer, silent := agentSession(t, d)
+
+	// gh answers with #7, of feature, in conflict and failing; with a
+	// comment once there is one.
+	bin := t.TempDir()
+	comments := filepath.Join(bin, "comments")
+	os.WriteFile(comments, []byte("[]"), 0o644)
+	os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/sh
+case "$*" in
+"pr list "*"--head feature "*) echo '[{"number":7,"title":"Feature","url":"https://github.com/acme/web/pull/7","headRefName":"feature","baseRefName":"main","headRepositoryOwner":{"login":"acme"}}]' ;;
+"pr list "*) echo '[]' ;;
+"pr view 7 "*) echo '{"number":7,"title":"Feature","url":"https://github.com/acme/web/pull/7","state":"OPEN","headRefOid":"h1","headRefName":"feature","baseRefName":"main","mergeable":"CONFLICTING","statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}],"comments":'"$(cat `+comments+`)"'}' ;;
+*" user "*) echo me ;;
+*graphql*) echo '{"data":{"repository":{}}}' ;;
+*) echo '[]' ;;
+esac
+`), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	// The branches as a checkout of the pull request and a review of it
+	// have them.
+	work := gitRepo(t)
+	runGit(t, work, "branch", "-M", "main")
+	runGit(t, work, "remote", "add", "origin", "https://github.com/acme/web")
+	runGit(t, work, "update-ref", "refs/remotes/origin/feature", "main")
+	r, err := git.Open(context.Background(), work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := func(pn *pane, branch string) string {
+		runGit(t, work, "branch", branch)
+		if err := r.SetPushTarget(context.Background(), branch, "origin", "feature"); err != nil {
+			t.Fatal(err)
+		}
+		pn.mu.Lock()
+		pn.info.Git = &proto.GitInfo{Root: work, Branch: branch, Head: "h1", Upstream: "origin/feature", Default: "main"}
+		pn.mu.Unlock()
+		sid, _ := d.paneSession(pn.info.ID)
+		return sid
+	}
+	on(owner, "feature")
+	reviews := on(reviewer, "review/pr-7")
+	d.findSessionLocked(reviews).review = &proto.PRReviewRef{Slug: "acme/web", Number: 7}
+
+	now := time.Now()
+	look := func() {
+		t.Helper()
+		// To link it, to look at it, and to tell of it.
+		for range 3 {
+			now = now.Add(2 * prWatchStep)
+			setAgent(owner, proto.Idle)
+			setAgent(reviewer, proto.Idle)
+			d.prw.look(now)
+		}
+	}
+	quiet := func(when string) {
+		t.Helper()
+		if b, _ := os.ReadFile(silent); len(b) > 0 || queued(d, reviewer.info.ID) > 0 {
+			t.Fatalf("%s, the reviewing agent was told %q", when, b)
+		}
+		ps := d.findSessionLocked(reviews).pr
+		if ps.link() == nil || ps.Link.Number != 7 || ps.Link.Mergeable != "CONFLICTING" || ps.Link.Checks != "failure" {
+			t.Fatalf("%s, the review's pull request is %+v", when, ps.link())
+		}
+		if len(ps.Watch.Pending) > 0 {
+			t.Errorf("%s, %q waits for the reviewing agent", when, ps.Watch.Pending)
+		}
+	}
+	// What each message is to say before anything it asks for.
+	noted := func(msg, asks string) {
+		t.Helper()
+		note, rest, ok := strings.Cut(msg, "\n\n")
+		if !ok || !strings.HasPrefix(note, "Kero PR watch:") || !strings.Contains(note, "not from the user") || !strings.Contains(note, "reviewing it, change and push nothing") {
+			t.Errorf("a message starts %q", note)
+		}
+		if !strings.Contains(rest, asks) {
+			t.Errorf("%q doesn't ask to %q", rest, asks)
+		}
+	}
+
+	look()
+	quiet("after a conflict and a failure")
+	got := typedIn(t, typed, "resolve the conflicts, and push")
+	noted(strings.ReplaceAll(got, "\r", "\n"), "fix it and push") // a paste's line breaks
+
+	// Comments, which come to the owner's agent through its listener.
+	os.WriteFile(comments, []byte(`[{"author":{"login":"bob"},"body":"Rename this.","createdAt":"2100-01-01T00:00:00Z"}]`), 0o644)
+	event := listen(t, d, owner)
+	look()
+	quiet("after a comment")
+	noted((<-event).Text, "address those that ask for changes")
+
+	// What an older kerod kept for the review, with its agent there and
+	// gone.
+	events := app(d)
+	for _, agent := range []string{"claude", ""} {
+		d.findSessionLocked(reviews).pr.Watch.Pending = []string{"Kero PR watch: resolve the conflicts, and push."}
+		setAgent(reviewer, proto.Idle)
+		reviewer.info.Agent = agent
+		d.prw.look(now)
+		quiet("restored with agent " + agent)
+	}
+	for len(events) > 0 {
+		if m := <-events; m.Event == "notice" {
+			t.Errorf("the user was told %+v", m.Notice)
 		}
 	}
 }
