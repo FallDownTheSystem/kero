@@ -5,6 +5,25 @@ window shows. Each version is upstream's, X.Y.Z, with what that version
 brings in [upstream's changelog](CHANGELOG.md), and the fork's changes on
 top of it.
 
+## 2.1.36-fork.20
+
+An agent that reviews a pull request is no longer told to change it:
+
+- A session started for a review gets no **Kero PR watch** messages, about
+  checks, conflicts, comments or its stack. Its branch pushes to the pull
+  request's, so Kero took it for the session that works on it, and told its
+  agent to resolve conflicts and push. Its tooltip still says how the
+  checks stand and whether it conflicts
+- Every such message to another session starts by saying that it is
+  automatic, not from you, and that an agent reviewing the pull request is
+  to change and push nothing. Typed into the prompt, it read as your words
+- Kero's skill and its Claude Code plugin no longer tell agents to take
+  Kero's messages as yours, and the default review and guide prompts say to
+  commit and push nothing. Prompts you changed stay as they are
+
+Agent sessions already running keep the old skill and plugin until they
+start again.
+
 ## 2.1.36-fork.19
 
 Stacked pull requests, GitHub's stacks, in Kero:
